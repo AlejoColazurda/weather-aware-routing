@@ -1,3 +1,5 @@
+import Welcome from "./Welcome";
+import Simulation from "./Simulation";
 import Checkpoints from "./Checkpoints";
 import { useLiveLocation } from "./Location";
 import React, {
@@ -54,10 +56,8 @@ const initial = {
   ),
   routes: [],
 };
-function App() {
-  const gps = useLiveLocation();
-  const target = useRef(null);
-  let [prefs, setPrefs] = state(() => ({
+function Entry() {
+  const [prefs, finish] = state(() => ({
     theme: "auto",
     lang: "es",
     length: "mi",
@@ -65,6 +65,25 @@ function App() {
     mass: "lb",
     ...stored(),
   }));
+  return prefs.configured ? (
+    <App initialPrefs={prefs} />
+  ) : (
+    <Welcome initial={prefs} finish={finish} />
+  );
+}
+function App({ initialPrefs }) {
+  const gps = useLiveLocation();
+  const target = useRef(null);
+  let [prefs, setPrefs] = state(initialPrefs);
+  const api = useRef(null);
+  const [simulation, simulate] = state(false);
+  const previousHour = useRef(0);
+  function exitSimulation() {
+    if (simulation) {
+      simulate(false);
+      setH(previousHour.current);
+    }
+  }
   let { lang, length, volume, mass } = prefs;
   let t = (es, en) => (lang === "es" ? es : en);
   let [mobile, mobileSet] = state(innerWidth <= 760),
@@ -140,6 +159,7 @@ function App() {
     open("edit");
   };
   const pick = (i) => {
+    exitSimulation();
     set(i);
     inspect(null);
     setLevel(snap[0]);
@@ -438,7 +458,7 @@ function App() {
           {trip.routes.map((x, i) => (
             <button
               key={x.id}
-              onClick={() => pick(i)}
+              onClick={() => (i === index ? open("info") : pick(i))}
               aria-pressed={index === i}
               className="text-left w-full p-4 rounded-2xl mb-3"
               style={{
@@ -501,6 +521,7 @@ function App() {
       : t("Parcial", "Partial")
     : "";
   const check = (i) => {
+    exitSimulation();
     inspect(i);
     open("");
     setLevel(snap[1]);
@@ -530,6 +551,7 @@ function App() {
           check,
           gps,
           point,
+          api,
           select: pick,
         }}
       />
@@ -586,58 +608,80 @@ function App() {
                 </div>
               </button>
             )}
-            {timeline && (
-              <div className="float rounded-2xl w-full px-4 py-2">
-                <div className="flex justify-between text-xs font-medium">
-                  <b>
-                    {layers} +{h}h {coverage}
-                  </b>
-                  <span>{date(start + h * 3600000)}</span>
-                </div>
-                <input
-                  type="range"
-                  className="block w-full h-8"
-                  min="0"
-                  max="48"
-                  value={h}
-                  aria-label={forecast}
-                  onChange={(e) => {
-                    setH(+e.target.value);
-                    toggle(true);
-                  }}
-                />
-                <div className="flex justify-between text-[11px] muted">
-                  {[0, 12, 24, 36, 48].map((x) => (
-                    <span key={x}>{x}h</span>
-                  ))}
-                </div>
-              </div>
-            )}
-            <div className="float rounded-full p-1.5 flex items-center gap-2">
-              {icon(
-                Clock3,
-                forecast,
-                () => expand(!timeline),
-                timeline ? "accent soft rounded-full" : "",
-              )}
-              <button
-                className="btn primary min-w-28! rounded-full! px-4"
-                onClick={() => open("info")}
-              >
-                {blocked(r) ? (
-                  <>
-                    <OctagonX size={17} />
-                    {r.riskMiles.NO_TRAVEL ? suffix : labels[5]}
-                  </>
-                ) : (
-                  <>
-                    <Navigation size={17} />
-                    {t("Ir", "Go")}
-                  </>
+            {simulation ? (
+              <Simulation
+                {...{ api, t, date, dist }}
+                route={r}
+                setHour={setH}
+                close={exitSimulation}
+                hidden={!!panel || (mobile && level !== snap[0])}
+              />
+            ) : (
+              <>
+                {timeline && (
+                  <div className="float rounded-2xl w-full px-4 py-2">
+                    <div className="flex justify-between text-xs font-medium">
+                      <b>
+                        {layers} +{h}h {coverage}
+                      </b>
+                      <span>{date(start + h * 3600000)}</span>
+                    </div>
+                    <input
+                      type="range"
+                      className="block w-full h-8"
+                      min="0"
+                      max="48"
+                      value={h}
+                      aria-label={forecast}
+                      onChange={(e) => {
+                        setH(+e.target.value);
+                        toggle(true);
+                      }}
+                    />
+                    <div className="flex justify-between text-[11px] muted">
+                      {[0, 12, 24, 36, 48].map((x) => (
+                        <span key={x}>{x}h</span>
+                      ))}
+                    </div>
+                  </div>
                 )}
-              </button>
-              {icon(Pencil, t("Editar viaje", "Edit trip"), () => edit())}
-            </div>
+                <div className="float rounded-full p-1.5 flex items-center gap-2">
+                  {icon(
+                    Clock3,
+                    forecast,
+                    () => expand(!timeline),
+                    timeline ? "accent soft rounded-full" : "",
+                  )}
+                  <button
+                    className="btn primary min-w-28! rounded-full! px-4"
+                    onClick={() => {
+                      if (blocked(r) || !api.current) {
+                        open("info");
+                        return;
+                      }
+                      previousHour.current = h;
+                      inspect(null);
+                      expand(false);
+                      setLevel(snap[0]);
+                      simulate(true);
+                    }}
+                  >
+                    {blocked(r) ? (
+                      <>
+                        <OctagonX size={17} />
+                        {r.riskMiles.NO_TRAVEL ? suffix : labels[5]}
+                      </>
+                    ) : (
+                      <>
+                        <Navigation size={17} />
+                        {t("Ir · Simular", "Go · Simulate")}
+                      </>
+                    )}
+                  </button>
+                  {icon(Pencil, t("Editar viaje", "Edit trip"), () => edit())}
+                </div>
+              </>
+            )}
           </div>
         </>
       )}
@@ -765,7 +809,7 @@ function App() {
             <Planner
               current={gps.location}
               initial={trip}
-              {...{ focus, t, mass, dist, submit }}
+              {...{ focus, t, mass, dist, submit, length, save }}
             />
           )}
           {panel === "settings" ? (
@@ -920,4 +964,4 @@ function App() {
     </>
   );
 }
-createRoot(document.getElementById("root")).render(<App />);
+createRoot(document.getElementById("root")).render(<Entry />);

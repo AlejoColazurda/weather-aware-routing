@@ -1,3 +1,4 @@
+import { Choices } from "./Welcome";
 import { OriginButton } from "./Location";
 import React, { useEffect, useState } from "react";
 import { ArrowDownUp, Search, LoaderCircle } from "lucide-react";
@@ -81,7 +82,17 @@ export function localTime(date) {
     .toISOString()
     .slice(0, 16);
 }
-export function Planner({ current, initial, t, mass, dist, submit, focus }) {
+export function Planner({
+  current,
+  initial,
+  t,
+  mass,
+  dist,
+  submit,
+  focus,
+  length,
+  save,
+}) {
   const [stops, stopList] = useState(initial.stops || []),
     [optimize, order] = useState(initial.optimizeOrder || false);
   const [locating, setLocating] = useState(false);
@@ -94,6 +105,14 @@ export function Planner({ current, initial, t, mass, dist, submit, focus }) {
         : "",
     ),
     [step, S] = useState(initial.step);
+  const pounds = React.useRef(initial.routes.length ? initial.lb : null);
+  function setMass(unit) {
+    if (pounds.current !== null)
+      W(
+        String(+(pounds.current * (unit === "lb" ? 1 : 0.45359237)).toFixed(5)),
+      );
+    save("mass", unit);
+  }
   const [busy, load] = useState(false),
     [error, fail] = useState("");
   const valid =
@@ -127,11 +146,7 @@ export function Planner({ current, initial, t, mass, dist, submit, focus }) {
           "Choose a valid future departure.",
         ),
       );
-    const lb =
-      weight ===
-      String(+(initial.lb * (mass === "lb" ? 1 : 0.45359237)).toFixed(3))
-        ? initial.lb
-        : +weight / (mass === "kg" ? 0.45359237 : 1);
+    const lb = pounds.current ?? 0;
     load(true);
     fail("");
     abort.current = new AbortController();
@@ -285,19 +300,38 @@ export function Planner({ current, initial, t, mass, dist, submit, focus }) {
             </p>
           </div>
         )}
-        <label>
-          {t("Peso de la carga", "Load weight")} ({mass})
+        <div className="flex items-center justify-between gap-2">
+          <label htmlFor="cargo">{t("Peso de la carga", "Load weight")}</label>
+          <Choices
+            label={t("Unidad de peso", "Weight unit")}
+            options={[
+              ["kg", "kg"],
+              ["lb", "lb"],
+            ]}
+            value={mass}
+            change={setMass}
+          />
+        </div>
+        <div>
           <input
             autoFocus={focus === "weight"}
             type="number"
+            id="cargo"
+            placeholder={mass === "kg" ? "15 000 kg" : "35 000 lb"}
             step="any"
             inputMode="decimal"
             required
             min="0"
             value={weight}
-            onChange={(e) => W(e.target.value)}
+            onChange={(e) => {
+              W(e.target.value);
+              pounds.current =
+                e.target.value === ""
+                  ? null
+                  : +e.target.value / (mass === "kg" ? 0.45359237 : 1);
+            }}
           />
-        </label>
+        </div>
         <label>
           {t("Salida", "Departure")} ·{" "}
           {Intl.DateTimeFormat().resolvedOptions().timeZone}
@@ -310,13 +344,24 @@ export function Planner({ current, initial, t, mass, dist, submit, focus }) {
             onChange={(e) => T(e.target.value)}
           />
         </label>
-        <p className="font-semibold text-sm">
-          {t("Puntos de control", "Checkpoints")}
-        </p>
+        <div className="flex items-center justify-between gap-2">
+          <p className="font-semibold text-sm">
+            {t("Puntos de control", "Checkpoints")}
+          </p>
+          <Choices
+            label={t("Unidad de distancia", "Distance unit")}
+            options={[
+              ["km", "km"],
+              ["mi", "mi"],
+            ]}
+            value={length}
+            change={(v) => save("length", v)}
+          />
+        </div>
         <p className="text-xs muted leading-5 mt-1">
           {t(
-            "Elegí cada cuánto consultar el clima. Calculamos automáticamente los puntos y la hora de llegada, incluidos el origen y el destino.",
-            "Choose how often to check the weather. We calculate checkpoints and arrival times automatically, including both endpoints.",
+            `Cada ${dist(step)} estimamos a qué hora pasará el camión y consultamos el viento, la lluvia y la nieve. El color indica el riesgo para la carga. No hace falta detenerse.`,
+            `Every ${dist(step)} we estimate when the truck will pass and check wind, rain and snow. The color shows risk for this load. No stop is required.`,
           )}
         </p>
         <div className="grid grid-cols-3 gap-2 mt-2">

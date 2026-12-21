@@ -27,7 +27,11 @@ npm ci
 npm run dev -- --host 127.0.0.1
 ```
 
-Open http://127.0.0.1:5173. Select either endpoint or the load field. Chicago and Dallas are editable starting locations. Choose search results for new locations, enter the cargo weight and a departure in the browser's local time zone. Only submitted trips generate routes. The menu contains preferences and CSV export. Auto theme follows solar elevation at the selected origin, checked every minute. Fuel units are a preference only. Go opens the trip summary, without turn-by-turn navigation.
+Open http://127.0.0.1:5173. Confirm language, distance and load units once. The three-second welcome draws the route logo. Preferences are stored in localStorage under `wayline` for this browser and origin. Settings can be changed later. Clearing site data or using another browser will show setup again.
+
+Select either endpoint or the load field. Chicago and Dallas are editable starting locations. Choose search results for new locations, enter the cargo weight and a departure in the browser's local time zone. Unit switches in the planner convert the display while preserving the original load in pounds. Metric spacing corresponds to 10, 25 and 50 miles. Only submitted trips generate routes. The menu contains preferences and CSV export. Auto theme follows solar elevation at the selected origin, checked every minute. Fuel units are a preference only.
+
+Go · Simulate previews an eligible journey in 30 seconds. The truck follows the route polyline at an estimated pace based on checkpoint arrival times. The wind layer uses the corresponding forecast hour up to hour 48. Pause, seek, replay or exit from the floating controls. This is a simulation, separate from live location and without turn-by-turn guidance. Run `node --test tests/playback.test.js` in frontend to check the interpolation.
 
 Location access is optional and requires localhost or HTTPS and browser permission. The map locator starts and stops a browser watch. The planner can capture a single position as the origin. A trip keeps that origin until edited, and the app sends it to the routing API only when submitting the plan. Live positions are held in memory. Map tiles reflect the visible area.
 

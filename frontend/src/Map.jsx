@@ -96,7 +96,7 @@ export default function MapView(props) {
     const pad = mobile
       ? {
           left: Math.min(62, w * 0.19),
-          right: Math.min(62, w * 0.19),
+          right: Math.min(116, w * 0.3),
           top: Math.min(135, y * 0.26),
           bottom: Math.min(358, y * 0.52),
         }
@@ -228,6 +228,7 @@ export default function MapView(props) {
           ? "pointer"
           : "";
       });
+      props.api.current = { map, fit };
       setReady(true);
     });
     const observer = new ResizeObserver(() => {
@@ -237,6 +238,7 @@ export default function MapView(props) {
     observer.observe(host.current);
     return () => {
       observer.disconnect();
+      props.api.current = null;
       map.remove();
     };
   }, []);

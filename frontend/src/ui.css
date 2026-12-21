@@ -294,3 +294,18 @@ body[data-theme="day"] {
     0 0 0 2px white,
     inset 0 0 0 2px white;
 }
+.simulation-truck {
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  z-index: 5;
+  width: 43px;
+  height: 43px;
+  color: white;
+  background: #145ad9;
+  border: 3px solid white;
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 7px #145ad930,
+    0 3px 11px #00235688;
+}
