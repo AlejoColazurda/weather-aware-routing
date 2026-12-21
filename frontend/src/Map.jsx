@@ -84,13 +84,19 @@ export default function MapView(props) {
   const fit = () => {
     const map = instance.current;
     if (!map) return;
-    const { trip, mobile } = latest.current;
+    const { trip, mobile, detailsOpen } = latest.current;
     const bounds = new maplibregl.LngLatBounds();
     if (trip.routes.length)
       trip.routes.forEach((r) =>
         r.checkpoints.forEach((p) => bounds.extend([p.lng, p.lat])),
       );
-    else [trip.a, trip.b].forEach((p) => bounds.extend([p.lng, p.lat]));
+    else {
+      if (latest.current.gps.location) {
+        const { lng, lat } = latest.current.gps.location;
+        map.jumpTo({ center: [lng, lat], zoom: 12 });
+      }
+      return;
+    }
     const w = host.current.clientWidth,
       y = host.current.clientHeight;
     const pad = mobile
@@ -101,7 +107,7 @@ export default function MapView(props) {
           bottom: Math.min(358, y * 0.52),
         }
       : {
-          left: Math.min(450, w * 0.4),
+          left: detailsOpen ? Math.min(450, w * 0.4) : Math.min(112, w * 0.12),
           right: Math.min(112, w * 0.12),
           top: Math.min(130, y * 0.24),
           bottom: Math.min(266, y * 0.38),
@@ -113,8 +119,8 @@ export default function MapView(props) {
     try {
       map = instance.current = new maplibregl.Map({
         container: host.current,
-        center: [-93, 37],
-        zoom: 4,
+        center: [0, 20],
+        zoom: 1,
         style: { version: 8, sources: {}, layers: [] },
         attributionControl: false,
         dragRotate: false,
@@ -266,25 +272,25 @@ export default function MapView(props) {
     const order = trip.routes[index]?.visits?.map((v) => dest[v.place]) || [
       trip.b,
     ];
-    const markers = [trip.a, ...order].map((place, i) => {
+    const markers = order.slice(0, -1).map((place, i) => {
       const el = document.createElement("button");
       el.className = "pin";
-      el.textContent =
-        (i && trip.stops?.length ? i + ". " : "") +
-        place.label.split(/[·,]/)[0];
+      el.textContent = String(i + 1);
+      el.title = place.label;
+      el.setAttribute("aria-label", place.label);
       el.onclick = () =>
         latest.current.edit(
-          !i ? "a" : place === trip.b ? "b" : "stop" + dest.indexOf(place),
+          place === trip.b ? "b" : "stop" + dest.indexOf(place),
         );
       return new maplibregl.Marker({
         element: el,
-        anchor: i ? "top" : "bottom",
+        anchor: "bottom",
       })
         .setLngLat([place.lng, place.lat])
         .addTo(instance.current);
     });
     return () => markers.forEach((m) => m.remove());
-  }, [trip, index, ready]);
+  }, [trip, index, ready, props.detailsOpen]);
   useEffect(() => {
     if (!ready) return;
     const map = instance.current;

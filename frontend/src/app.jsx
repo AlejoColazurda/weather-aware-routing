@@ -27,6 +27,7 @@ import {
   CalendarDays,
   SlidersHorizontal,
   MapPinned,
+  Milestone,
   Menu,
   Pencil,
   Search,
@@ -47,8 +48,8 @@ const stored = () => {
   }
 };
 const initial = {
-  a: { label: "Chicago, Illinois, US", lat: 41.8781, lng: -87.6298 },
-  b: { label: "Dallas, Texas, US", lat: 32.7767, lng: -96.797 },
+  a: { label: "" },
+  b: { label: "" },
   lb: 0,
   step: 25,
   time: localTime(
@@ -73,7 +74,7 @@ function Entry() {
 }
 function App({ initialPrefs }) {
   const gps = useLiveLocation();
-  const target = useRef(null);
+  const [detailsOpen, showDetails] = state(false);
   let [prefs, setPrefs] = state(initialPrefs);
   const api = useRef(null);
   const [simulation, simulate] = state(false);
@@ -108,14 +109,14 @@ function App({ initialPrefs }) {
         root.removeAttribute("aria-hidden");
     });
     return () => cancelAnimationFrame(id);
-  }, [mobile]);
+  }, [mobile, detailsOpen, trip]);
+  const night =
+    trip.a.lat == null
+      ? new Date(now).getHours() < 7 || new Date(now).getHours() >= 19
+      : SunCalc.getPosition(new Date(now), trip.a.lat, trip.a.lng).altitude <
+        -0.0145;
   const theme =
-    prefs.theme === "auto"
-      ? SunCalc.getPosition(new Date(now), trip.a.lat, trip.a.lng).altitude <
-        -0.0145
-        ? "night"
-        : "day"
-      : prefs.theme;
+    prefs.theme === "auto" ? (night ? "night" : "day") : prefs.theme;
   useEffect(() => {
     const id = setInterval(() => tick(Date.now()), 60000);
     const resize = () => mobileSet(innerWidth <= 760);
@@ -160,6 +161,7 @@ function App({ initialPrefs }) {
   };
   const pick = (i) => {
     exitSimulation();
+    showDetails(false);
     set(i);
     inspect(null);
     setLevel(snap[0]);
@@ -331,7 +333,8 @@ function App({ initialPrefs }) {
             className="truncate min-h-11 hover:underline"
             title={(k === "a" ? trip.a : last).label}
           >
-            {short(k === "a" ? trip.a : last)}
+            {short(k === "a" ? trip.a : last) ||
+              (k === "a" ? t("Origen", "Origin") : t("Destino", "Destination"))}
           </button>
         </React.Fragment>
       ))}
@@ -393,7 +396,7 @@ function App({ initialPrefs }) {
               ))}
             </ol>
           )}
-          <div ref={target}>
+          <div>
             <Checkpoints
               key={r.id}
               route={r}
@@ -458,7 +461,7 @@ function App({ initialPrefs }) {
           {trip.routes.map((x, i) => (
             <button
               key={x.id}
-              onClick={() => (i === index ? open("info") : pick(i))}
+              onClick={() => pick(i)}
               aria-pressed={index === i}
               className="text-left w-full p-4 rounded-2xl mb-3"
               style={{
@@ -524,17 +527,16 @@ function App({ initialPrefs }) {
     exitSimulation();
     inspect(i);
     open("");
-    setLevel(snap[1]);
-    requestAnimationFrame(() => {
-      const box = target.current?.closest("aside,.overflow-y-auto");
-      if (box) {
-        box.scrollTop +=
-          target.current.getBoundingClientRect().top -
-          box.getBoundingClientRect().top -
-          10;
-      }
-    });
+    showDetails(true);
+    setLevel(snap[2]);
   };
+  const closeDetails = () => {
+    showDetails(false);
+    inspect(null);
+    setLevel(snap[0]);
+  };
+  const pointsText = t("Puntos de control", "Checkpoints");
+  const visible = !r || detailsOpen;
   return (
     <>
       <MapView
@@ -552,6 +554,7 @@ function App({ initialPrefs }) {
           gps,
           point,
           api,
+          detailsOpen,
           select: pick,
         }}
       />
@@ -564,8 +567,16 @@ function App({ initialPrefs }) {
           {logo}
         </div>
       </header>
-      {!mobile && (
+      {!mobile && visible && (
         <aside className="absolute left-3 top-[70px] max-h-[calc(100dvh-88px)] overflow-auto rounded-3xl float p-5 w-[clamp(320px,29vw,398px)]">
+          {r && (
+            <div className="flex items-center justify-between">
+              <b>
+                {name(index)} · {dist(r.distanceMiles)}
+              </b>
+              {icon(X, t("Cerrar panel", "Close panel"), closeDetails, "soft")}
+            </div>
+          )}
           {details}
         </aside>
       )}
@@ -582,7 +593,17 @@ function App({ initialPrefs }) {
             </span>
             <SlidersHorizontal size={14} />
           </button>
-          <div className="dock absolute flex flex-col items-center gap-2">
+          <div
+            className={
+              "dock absolute flex flex-col items-center gap-2" +
+              (!detailsOpen ? " dock-wide" : "")
+            }
+          >
+            {!simulation && !detailsOpen && (
+              <span className="float rounded-full px-3 py-1 text-xs font-semibold">
+                {name(index)} · {time(r)} · {dist(r.distanceMiles)}
+              </span>
+            )}
             {on && (
               <button
                 onClick={() => open("layer")}
@@ -662,7 +683,7 @@ function App({ initialPrefs }) {
                       previousHour.current = h;
                       inspect(null);
                       expand(false);
-                      setLevel(snap[0]);
+                      closeDetails();
                       simulate(true);
                     }}
                   >
@@ -678,7 +699,19 @@ function App({ initialPrefs }) {
                       </>
                     )}
                   </button>
-                  {icon(Pencil, t("Editar viaje", "Edit trip"), () => edit())}
+                  <button
+                    className={
+                      "btn gap-0! flex-col text-[11px]! px-2 rounded-full! " +
+                      (detailsOpen ? "accent soft" : "")
+                    }
+                    aria-label={pointsText}
+                    title={pointsText}
+                    aria-expanded={detailsOpen}
+                    onClick={() => (detailsOpen ? closeDetails() : check(0))}
+                  >
+                    <Milestone size={18} />
+                    {t("Puntos", "Points")}
+                  </button>
                 </div>
               </>
             )}
@@ -686,14 +719,17 @@ function App({ initialPrefs }) {
         </>
       )}
 
-      {mobile && (
+      {mobile && visible && (
         <Drawer.Root
           open
           modal={false}
           dismissible={false}
           snapPoints={snap}
           activeSnapPoint={level}
-          setActiveSnapPoint={setLevel}
+          setActiveSnapPoint={(next) => {
+            if (r && next === snap[0]) closeDetails();
+            else setLevel(next);
+          }}
           noBodyStyles
         >
           <Drawer.Portal>
@@ -707,9 +743,13 @@ function App({ initialPrefs }) {
                 <div className="flex gap-1 justify-between items-center">
                   {places}
                   {icon(
-                    level === snap[0] ? ChevronUp : ChevronDown,
-                    t("Comparar rutas", "Compare routes"),
-                    () => setLevel(level === snap[0] ? snap[2] : snap[0]),
+                    r ? X : level === snap[0] ? ChevronUp : ChevronDown,
+                    r
+                      ? t("Cerrar panel", "Close panel")
+                      : t("Planificar viaje", "Plan trip"),
+                    r
+                      ? closeDetails
+                      : () => setLevel(level === snap[0] ? snap[2] : snap[0]),
                     "soft",
                   )}
                 </div>
@@ -727,10 +767,10 @@ function App({ initialPrefs }) {
                 ) : (
                   <button
                     className="btn primary w-full mt-1"
-                    onClick={() => edit("weight")}
+                    onClick={() => edit("a")}
                   >
                     <Truck size={18} />
-                    {t("Cargar peso y planificar", "Set load and plan")}
+                    {plan}
                   </button>
                 )}
               </div>

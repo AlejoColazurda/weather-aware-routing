@@ -309,3 +309,14 @@ body[data-theme="day"] {
     0 0 0 7px #145ad930,
     0 3px 11px #00235688;
 }
+.dock.dock-wide {
+  left: 50%;
+  width: min(94vw, 550px);
+  bottom: calc(28px + env(safe-area-inset-bottom));
+}
+@media (min-width: 761px) and (max-width: 1000px) {
+  .dock:not(.dock-wide) {
+    left: calc(50% + 165px);
+    width: calc(100vw - 356px);
+  }
+}
