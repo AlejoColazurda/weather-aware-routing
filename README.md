@@ -31,7 +31,7 @@ Open http://127.0.0.1:5173. Confirm language, distance and load units once. The 
 
 Origin and destination start empty. Choose search results for both locations, enter the cargo weight and a departure in the browser's local time zone. Unit switches in the planner convert the display while preserving the original load in pounds. Metric spacing corresponds to 10, 25 and 50 miles. Only submitted trips generate routes. The menu contains preferences and CSV export. Auto theme uses local time before planning and solar elevation at the selected origin after analysis. Fuel units are a preference only.
 
-Go · Simulate previews an eligible journey in 30 seconds. The truck follows the route polyline at an estimated pace based on checkpoint arrival times. The wind layer uses the corresponding forecast hour up to hour 48. Pause, seek, replay or exit from the floating controls. This is a simulation, separate from live location and without turn-by-turn guidance. Run `node --test tests/playback.test.js` in frontend to check the interpolation.
+Go starts live location on an eligible route. Stop ends the watch and removes the truck. The marker uses the device's position, including when off route. Updates require at least 10 meters of displacement and account for reported accuracy. Readings older than 30 seconds or with uncertainty above 100 meters are ignored. The marker expires after a minute without a usable reading. There is no turn-by-turn guidance.
 
 Location access is optional and requires localhost or HTTPS and browser permission. The map locator starts and stops a browser watch. The planner can capture a single position as the origin. A trip keeps that origin until edited, and the app sends it to the routing API only when submitting the plan. Live positions are held in memory. Map tiles reflect the visible area.
 
@@ -39,9 +39,9 @@ Settings → Route weather controls sampling. The default is 25 miles. A changed
 
 ### Weather notifications
 
-The selected route shows a warning for its worst High, Severe or No Travel stretch. Consecutive risky samples form one stretch. Simulation and active location use a 10-mile approach window. GPS matching estimates progress within 500 meters of the planned route and can be ambiguous on overlapping roads. Warnings use the forecast from the last analysis. They do not refresh weather or track the vehicle with the app closed.
+The selected route shows a warning for its worst High, Severe or No Travel stretch. Consecutive risky samples form one stretch. Live location uses a 10-mile approach window. GPS matching estimates progress within 500 meters of the planned route and can be ambiguous on overlapping roads. Warnings use the forecast from the last analysis. They do not refresh weather or track the vehicle with the app closed.
 
-Sound is enabled by default after user interaction. Settings allows muting and testing the chime. System notifications require permission, HTTPS or localhost and browser support. The service worker displays locally triggered notifications. Simulations only send in-app alerts. Run `node --test tests/*.test.js` in frontend for warning and playback tests.
+Sound is enabled by default after user interaction. Settings allows muting and testing the chime. System notifications require permission, HTTPS or localhost and browser support. The service worker displays locally triggered notifications. Run `node --test tests/*.test.js` in frontend for warning and motion tests.
 
 ### Optional stops
 

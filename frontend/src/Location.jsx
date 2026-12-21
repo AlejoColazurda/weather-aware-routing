@@ -1,7 +1,13 @@
+import { nextPosition } from "./motion";
 import React, { useState, useEffect, useRef } from "react";
 import { LocateFixed, LoaderCircle, LocateOff } from "lucide-react";
 
 function message(code, t) {
+  if (code === 4)
+    return t(
+      "Señal de ubicación imprecisa. Esperando una lectura más precisa.",
+      "Low location accuracy. Waiting for a better fix.",
+    );
   if (code === 3)
     return t(
       "La ubicación tardó demasiado. Reintentá o escribí el origen.",
@@ -26,13 +32,17 @@ export function useLiveLocation() {
   useEffect(() => {
     if (!active) return;
     let live = true;
-    let hasPosition = false;
+    let anchor = null;
+    let expiry;
+    function expire() {
+      if (live) {
+        set(null);
+        fail(3);
+      }
+    }
     function stop(e) {
-      if (hasPosition && e.code !== 1) {
-        if (live && e.code === 2) {
-          set(null);
-          fail(2);
-        }
+      if (anchor && e.code !== 1) {
+        if (live) fail(e.code || 2);
         return;
       }
       if (live) {
@@ -46,17 +56,25 @@ export function useLiveLocation() {
       return;
     }
     const id = navigator.geolocation.watchPosition(
-      ({ coords, timestamp }) => {
-        hasPosition = true;
-        if (live) fail(0);
-        if (live)
-          set({ lat: coords.latitude, lng: coords.longitude, timestamp });
+      (position) => {
+        if (!live || position.timestamp <= anchor?.timestamp) return;
+        const next = nextPosition(anchor, position);
+        if (!next) {
+          fail(4);
+          return;
+        }
+        anchor = next;
+        fail(0);
+        set(next);
+        clearTimeout(expiry);
+        expiry = setTimeout(expire, 60000 - (Date.now() - next.timestamp));
       },
       stop,
       options,
     );
     return () => {
       live = false;
+      clearTimeout(expiry);
       navigator.geolocation?.clearWatch(id);
     };
   }, [active]);

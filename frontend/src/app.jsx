@@ -1,7 +1,6 @@
 import { useOnline } from "./network";
 import { AlertSettings, Notice, useAlerts } from "./Alerts";
 import Welcome from "./Welcome";
-import Simulation from "./Simulation";
 import Checkpoints from "./Checkpoints";
 import { useLiveLocation } from "./Location";
 import React, {
@@ -78,15 +77,6 @@ function App({ initialPrefs }) {
   const gps = useLiveLocation();
   const [detailsOpen, showDetails] = state(false);
   let [prefs, setPrefs] = state(initialPrefs);
-  const api = useRef(null);
-  const [simulation, simulate] = state(false);
-  const previousHour = useRef(0);
-  function exitSimulation() {
-    if (simulation) {
-      simulate(false);
-      setH(previousHour.current);
-    }
-  }
   let { lang, length, volume, mass } = prefs;
   const spacing = [10, 25, 50].includes(prefs.spacing) ? prefs.spacing : 25;
   let t = (es, en) => (lang === "es" ? es : en);
@@ -161,7 +151,6 @@ function App({ initialPrefs }) {
     open("edit");
   };
   const pick = (i) => {
-    exitSimulation();
     showDetails(false);
     set(i);
     inspect(null);
@@ -563,7 +552,6 @@ function App({ initialPrefs }) {
       : t("Parcial", "Partial")
     : "";
   const check = (i) => {
-    exitSimulation();
     inspect(i);
     open("");
     showDetails(true);
@@ -592,7 +580,6 @@ function App({ initialPrefs }) {
     route: r,
     gps,
     prefs,
-    simulation,
     t,
     dist,
     speed,
@@ -622,7 +609,6 @@ function App({ initialPrefs }) {
           check,
           gps,
           point,
-          api,
           detailsOpen,
           select: pick,
         }}
@@ -668,7 +654,7 @@ function App({ initialPrefs }) {
               (!detailsOpen ? " dock-wide" : "")
             }
           >
-            {!simulation && !detailsOpen && (
+            {!detailsOpen && (
               <span className="float rounded-full px-3 py-1 text-xs font-semibold">
                 {name(index)} · {time(r)} · {dist(r.distanceMiles)}
               </span>
@@ -698,93 +684,84 @@ function App({ initialPrefs }) {
                 </div>
               </button>
             )}
-            {simulation ? (
-              <Simulation
-                {...{ api, t, date, dist }}
-                route={r}
-                onProgress={alerts.progress}
-                setHour={setH}
-                close={exitSimulation}
-                hidden={!!panel || (mobile && level !== snap[0])}
-              />
-            ) : (
-              <>
-                {timeline && (
-                  <div className="float rounded-2xl w-full px-4 py-2">
-                    <div className="flex justify-between text-xs font-medium">
-                      <b>
-                        {layers} +{h}h {coverage}
-                      </b>
-                      <span>{date(start + h * 3600000)}</span>
-                    </div>
-                    <input
-                      type="range"
-                      className="block w-full h-8"
-                      min="0"
-                      max="48"
-                      value={h}
-                      aria-label={forecast}
-                      onChange={(e) => {
-                        setH(+e.target.value);
-                        toggle(true);
-                      }}
-                    />
-                    <div className="flex justify-between text-[11px] muted">
-                      {[0, 12, 24, 36, 48].map((x) => (
-                        <span key={x}>{x}h</span>
-                      ))}
-                    </div>
-                  </div>
-                )}
-                <div className="float rounded-full p-1.5 flex items-center gap-2">
-                  {icon(
-                    Clock3,
-                    forecast,
-                    () => expand(!timeline),
-                    timeline ? "accent soft rounded-full" : "",
-                  )}
-                  <button
-                    className="btn primary min-w-28! rounded-full! px-4"
-                    onClick={() => {
-                      if (blocked(r) || !api.current) {
-                        open("info");
-                        return;
-                      }
-                      previousHour.current = h;
-                      inspect(null);
-                      expand(false);
-                      closeDetails();
-                      simulate(true);
-                    }}
-                  >
-                    {blocked(r) ? (
-                      <>
-                        <OctagonX size={17} />
-                        {r.riskMiles.NO_TRAVEL ? suffix : labels[5]}
-                      </>
-                    ) : (
-                      <>
-                        <Navigation size={17} />
-                        {t("Ir · Simular", "Go · Simulate")}
-                      </>
-                    )}
-                  </button>
-                  <button
-                    className={
-                      "btn gap-0! flex-col text-[11px]! px-2 rounded-full! " +
-                      (detailsOpen ? "accent soft" : "")
-                    }
-                    aria-label={tripText}
-                    title={tripText}
-                    aria-expanded={detailsOpen}
-                    onClick={() => (detailsOpen ? closeDetails() : check(null))}
-                  >
-                    <ListFilter size={18} />
-                    {t("Viaje", "Trip")}
-                  </button>
+            {timeline && (
+              <div className="float rounded-2xl w-full px-4 py-2">
+                <div className="flex justify-between text-xs font-medium">
+                  <b>
+                    {layers} +{h}h {coverage}
+                  </b>
+                  <span>{date(start + h * 3600000)}</span>
                 </div>
-              </>
+                <input
+                  type="range"
+                  className="block w-full h-8"
+                  min="0"
+                  max="48"
+                  value={h}
+                  aria-label={forecast}
+                  onChange={(e) => {
+                    setH(+e.target.value);
+                    toggle(true);
+                  }}
+                />
+                <div className="flex justify-between text-[11px] muted">
+                  {[0, 12, 24, 36, 48].map((x) => (
+                    <span key={x}>{x}h</span>
+                  ))}
+                </div>
+              </div>
             )}
+            <div className="float rounded-full p-1.5 flex items-center gap-2">
+              {icon(
+                Clock3,
+                forecast,
+                () => expand(!timeline),
+                timeline ? "accent soft rounded-full" : "",
+              )}
+              <button
+                className="btn primary min-w-28! rounded-full! px-4"
+                onClick={() => {
+                  if (blocked(r) && !gps.active) {
+                    open("info");
+                    return;
+                  }
+                  inspect(null);
+                  expand(false);
+                  closeDetails();
+                  gps.toggle();
+                }}
+              >
+                {gps.active ? (
+                  <>
+                    <X size={17} />
+                    {t("Detener", "Stop")}
+                  </>
+                ) : blocked(r) ? (
+                  <>
+                    <OctagonX size={17} />
+                    {r.riskMiles.NO_TRAVEL ? suffix : labels[5]}
+                  </>
+                ) : (
+                  <>
+                    <Navigation size={17} />
+                    {t("Ir", "Go")}
+                  </>
+                )}
+              </button>
+              <button
+                className={
+                  "btn gap-0! flex-col text-[11px]! px-2 rounded-full! " +
+                  (detailsOpen ? "accent soft" : "")
+                }
+                aria-label={tripText}
+                title={tripText}
+                aria-expanded={detailsOpen}
+                onClick={() => (detailsOpen ? closeDetails() : check(null))}
+              >
+                <ListFilter size={18} />
+                {t("Viaje", "Trip")}
+              </button>
+            </div>
           </div>
         </>
       )}

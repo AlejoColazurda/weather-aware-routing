@@ -304,7 +304,7 @@ body[data-theme="day"] {
     0 0 0 2px white,
     inset 0 0 0 2px white;
 }
-.simulation-truck {
+.live-truck {
   display: grid;
   place-items: center;
   pointer-events: none;

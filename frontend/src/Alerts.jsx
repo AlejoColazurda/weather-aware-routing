@@ -136,17 +136,7 @@ export function AlertSettings({ prefs, save, t }) {
   );
 }
 
-export function useAlerts({
-  route,
-  gps,
-  prefs,
-  simulation,
-  t,
-  dist,
-  speed,
-  labels,
-  date,
-}) {
+export function useAlerts({ route, gps, prefs, t, dist, speed, labels, date }) {
   const [notice, set] = useState(null);
   const groups = useMemo(() => exposures(route?.checkpoints || []), [route]);
   const seen = useRef(new Set());
@@ -160,14 +150,13 @@ export function useAlerts({
       window.removeEventListener("keydown", arm);
     };
   }, [prefs.sound]);
-  function issue(group, mode) {
+  function issue(group) {
     const p = route.checkpoints[group.index],
       w = p.weather;
     const title =
-      (mode === "sim" ? t("Simulación · ", "Simulation · ") : "") +
-      (group.level === 4
+      group.level === 4
         ? labels[4]
-        : t("Riesgo ", "Risk · ") + labels[group.level].toLowerCase());
+        : t("Riesgo ", "Risk · ") + labels[group.level].toLowerCase();
     const metric = prefs.length === "km";
     const precip = (v) =>
       metric ? +(v * 25.4).toFixed(2) + " mm/h" : +v.toFixed(3) + " in/h";
@@ -192,12 +181,10 @@ export function useAlerts({
     set({ title, body, index: group.index });
     if (
       prefs.sound !== false &&
-      (!prefs.systemAlerts ||
-        document.visibilityState === "visible" ||
-        mode === "sim")
+      (!prefs.systemAlerts || document.visibilityState === "visible")
     )
       chime();
-    if (prefs.systemAlerts && mode !== "sim")
+    if (prefs.systemAlerts)
       notify(
         "Wayline · " + title,
         body,
@@ -206,30 +193,19 @@ export function useAlerts({
         if (prefs.sound !== false && document.hidden) chime();
       });
   }
-  const simulated = useRef(new Set());
-  const previousSimulation = useRef(simulation);
   useEffect(() => {
     seen.current.clear();
-    simulated.current.clear();
     set(null);
     if (groups.length) {
       const worst = groups.reduce((a, b) => (a.level >= b.level ? a : b));
-      issue(worst, "plan");
+      issue(worst);
       if (worst.start <= 10) seen.current.add(worst.index);
     }
   }, [groups]);
   useEffect(() => {
-    if (previousSimulation.current !== simulation) {
-      previousSimulation.current = simulation;
-      simulated.current.clear();
-      set(null);
-    }
-  }, [simulation]);
-  useEffect(() => {
     if (
       !route ||
       !gps.location ||
-      simulation ||
       !groups.length ||
       Date.now() - gps.location.timestamp > 60000
     )
@@ -241,9 +217,9 @@ export function useAlerts({
     );
     if (group) {
       seen.current.add(group.index);
-      issue(group, "gps");
+      issue(group);
     }
-  }, [gps.location, groups, simulation]);
+  }, [gps.location, groups]);
   useEffect(() => {
     if (!notice) return;
     const id = setTimeout(() => set(null), 12000);
@@ -252,13 +228,6 @@ export function useAlerts({
   return {
     notice,
     dismiss: () => set(null),
-    progress: (mile) => {
-      const group = approaching(groups, mile, simulated.current);
-      if (group) {
-        simulated.current.add(group.index);
-        issue(group, "sim");
-      }
-    },
   };
 }
 export function Notice({ alerts, t, check }) {

@@ -1,3 +1,5 @@
+import { createPortal } from "react-dom";
+import { Truck } from "lucide-react";
 import { windGrid, renderWind } from "./wind";
 import { LocationControl } from "./Location";
 import React, { useEffect, useRef, useState } from "react";
@@ -13,6 +15,8 @@ const fc = (features) => ({ type: "FeatureCollection", features });
 export default function MapView(props) {
   const { trip, index, theme, h, on, opacity, t, gps, point } = props;
   const live = useRef(null);
+  const [markerElement] = useState(() => document.createElement("div"));
+  const hasRoute = !!trip.routes[index];
   const host = useRef(),
     instance = useRef(),
     wind = useRef(),
@@ -188,7 +192,6 @@ export default function MapView(props) {
           ? "pointer"
           : "";
       });
-      props.api.current = { map, fit };
       setReady(true);
     });
     const observer = new ResizeObserver(() => {
@@ -198,7 +201,6 @@ export default function MapView(props) {
     observer.observe(host.current);
     return () => {
       observer.disconnect();
-      props.api.current = null;
       map.remove();
     };
   }, []);
@@ -284,10 +286,7 @@ export default function MapView(props) {
     const map = instance.current;
     const coord = [gps.location.lng, gps.location.lat];
     if (!live.current) {
-      const el = document.createElement("div");
-      el.className = "live-position";
-      el.setAttribute("aria-label", t("Ubicación actual", "Current position"));
-      live.current = new maplibregl.Marker({ element: el })
+      live.current = new maplibregl.Marker({ element: markerElement })
         .setLngLat(coord)
         .addTo(map);
       map.easeTo({
@@ -303,7 +302,18 @@ export default function MapView(props) {
         retainPadding: false,
       });
     } else live.current.setLngLat(coord);
-  }, [ready, gps.location]);
+  }, [ready, gps.location, markerElement]);
+  useEffect(() => {
+    markerElement.classList.toggle("live-truck", hasRoute);
+    markerElement.classList.toggle("live-position", !hasRoute);
+    markerElement.setAttribute("role", "img");
+    markerElement.setAttribute(
+      "aria-label",
+      hasRoute
+        ? t("Ubicación del camión", "Truck location")
+        : t("Ubicación actual", "Current position"),
+    );
+  }, [markerElement, hasRoute, t]);
   useEffect(() => {
     if (!ready || point == null) return;
     const map = instance.current,
@@ -358,6 +368,9 @@ export default function MapView(props) {
   }, [trip, h, opacity, on, ready]);
   return (
     <>
+      {hasRoute &&
+        gps.location &&
+        createPortal(<Truck size={25} strokeWidth={2.25} />, markerElement)}
       <div style={{ position: "absolute", inset: 0 }} ref={host} />
       {error && (
         <button
