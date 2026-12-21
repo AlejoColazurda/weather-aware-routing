@@ -1,3 +1,4 @@
+import { windGrid, renderWind } from "./wind";
 import { LocationControl } from "./Location";
 import React, { useEffect, useRef, useState } from "react";
 import * as maplibregl from "maplibre-gl";
@@ -8,68 +9,6 @@ import { Plus, Minus, Scan } from "lucide-react";
 
 const colors = ["#188366", "#e8b326", "#e47120", "#dc374c", "#882ba9"];
 const keys = ["LOW", "MODERATE", "HIGH", "SEVERE", "NO_TRAVEL"];
-const ramp = [
-  [38, 124, 255],
-  [0, 189, 241],
-  [0, 210, 177],
-  [114, 219, 104],
-  [255, 218, 57],
-  [255, 125, 34],
-  [245, 48, 64],
-];
-
-// Weighted mean in screen space: overlapping routes must not amplify wind.
-function paint(canvas, map, points, hour) {
-  const scale = 4,
-    w = (canvas.width = Math.ceil(map.getContainer().clientWidth / scale)),
-    height = (canvas.height = Math.ceil(
-      map.getContainer().clientHeight / scale,
-    ));
-  if (!w || !height) return;
-  const ctx = canvas.getContext("2d"),
-    image = ctx.createImageData(w, height);
-  const sum = new Float32Array(w * height),
-    weights = new Float32Array(w * height),
-    coverage = new Float32Array(w * height);
-  const radius = 17;
-  for (const p of points) {
-    let value = p.hourlyWindMph?.[hour];
-    if (value == null) continue;
-    const xy = map.project([p.lng, p.lat]),
-      x = xy.x / scale,
-      y = xy.y / scale;
-    for (
-      let j = Math.max(0, Math.floor(y - radius));
-      j < Math.min(height, y + radius);
-      j++
-    ) {
-      for (
-        let i = Math.max(0, Math.floor(x - radius));
-        i < Math.min(w, x + radius);
-        i++
-      ) {
-        let f = Math.max(
-            0,
-            1 - ((x - i) ** 2 + (y - j) ** 2) / (radius * radius),
-          ),
-          k = j * w + i;
-        sum[k] += value * f ** 4;
-        weights[k] += f ** 4;
-        coverage[k] = Math.max(coverage[k], f * f);
-      }
-    }
-  }
-  for (let i = 0; i < sum.length; i++) {
-    if (!weights[i]) continue;
-    const f = Math.min(6, (sum[i] / weights[i] / 55) * 6),
-      a = Math.min(5, Math.floor(f));
-    for (let c = 0; c < 3; c++)
-      image.data[4 * i + c] =
-        ramp[a][c] + (ramp[a + 1][c] - ramp[a][c]) * (f - a);
-    image.data[4 * i + 3] = coverage[i] * 205;
-  }
-  ctx.putImageData(image, 0, 0);
-}
 const fc = (features) => ({ type: "FeatureCollection", features });
 export default function MapView(props) {
   const { trip, index, theme, h, on, opacity, t, gps, point } = props;
@@ -386,7 +325,6 @@ export default function MapView(props) {
   }, [ready, point, index, trip]);
   useEffect(() => {
     if (!ready) return;
-    let id;
     const map = instance.current,
       canvas = wind.current;
     const points = [
@@ -402,33 +340,21 @@ export default function MapView(props) {
       on && points.length ? opacity / 100 : 0,
     );
     if (!on || !points.length) return;
-    const draw = () => {
-      cancelAnimationFrame(id);
-      id = requestAnimationFrame(() => {
-        const { clientWidth: w, clientHeight: y } = map.getContainer();
-        if (!w || !y) return;
-        paint(canvas, map, points, h);
-        const source = map.getSource("wind");
-        source.setCoordinates(
-          [
-            [0, 0],
-            [w, 0],
-            [w, y],
-            [0, y],
-          ].map((pair) => map.unproject(pair).toArray()),
-        );
-        source.play();
-        source.pause();
-      });
-    };
-    draw();
-    map.on("move", draw);
-    map.on("resize", draw);
-    return () => {
-      cancelAnimationFrame(id);
-      map.off("move", draw);
-      map.off("resize", draw);
-    };
+    const distance = Math.max(...trip.routes.map((r) => r.distanceMiles));
+    const grid = windGrid(
+      points,
+      1.6 * Math.max(1, Math.min(trip.step, distance)),
+    );
+    canvas.width = grid.w;
+    canvas.height = grid.height;
+    const ctx = canvas.getContext("2d");
+    const image = ctx.createImageData(grid.w, grid.height);
+    renderWind(grid, h, image.data);
+    ctx.putImageData(image, 0, 0);
+    const source = map.getSource("wind");
+    source.setCoordinates(grid.coordinates);
+    source.play();
+    source.pause();
   }, [trip, h, opacity, on, ready]);
   return (
     <>
