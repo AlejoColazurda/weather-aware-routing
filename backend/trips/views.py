@@ -24,6 +24,7 @@ class Location(serializers.Serializer):
 
 
 class Trip(serializers.Serializer):
+    includeForecast = serializers.BooleanField(default=False)
     origin = Location()
     destination = Location()
     departureTime = serializers.CharField(max_length=64)
@@ -124,7 +125,8 @@ def analyze(request):
     except (httpx.HTTPError, KeyError, ValueError, IndexError, TypeError):
         return Response({"detail": "Could not retrieve valid routes."}, status=502)
     points = [p for r in routes for p in r["checkpoints"]]
-    enrich(points, d["loadWeightLbs"])
+    start = d["departureTime"].timestamp() if d["includeForecast"] else None
+    enrich(points, d["loadWeightLbs"], start)
     warnings = []
     if len(routes) < 3:
         warnings.append("FEWER_THAN_THREE_ROUTES")

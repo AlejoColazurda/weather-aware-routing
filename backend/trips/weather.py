@@ -28,7 +28,7 @@ def conditions(hourly: dict, stamp: float) -> dict | None:
     return {"windMph": mph, "rainInPerHour": rain, "snowInPerHour": snow}
 
 
-def enrich(points: list[dict], load: float) -> None:
+def enrich(points: list[dict], load: float, forecast_start: float | None = None) -> None:
     groups = {}
     for p in points:
         p.update(weather=None, risk=None)
@@ -51,6 +51,13 @@ def enrich(points: list[dict], load: float) -> None:
             if len(rows) != len(batch):
                 continue
             for key, row in zip(batch, rows, strict=True):
+                if forecast_start is not None:
+                    timeline = []
+                    for hour in range(49):
+                        sample = conditions(row["hourly"], forecast_start + 3600 * hour)
+                        timeline.append(round(sample["windMph"], 2) if sample else None)
+                    for p in groups[key]:
+                        p["hourlyWindMph"] = timeline
                 for p in groups[key]:
                     weather = conditions(row["hourly"], p["eta"].timestamp())
                     if weather:
