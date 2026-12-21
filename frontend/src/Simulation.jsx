@@ -13,6 +13,7 @@ export default function Simulation({
   dist,
   close,
   setHour,
+  onProgress,
   hidden,
 }) {
   const locate = useMemo(() => createTrack(route), [route]);
@@ -59,9 +60,12 @@ export default function Simulation({
     frame = requestAnimationFrame(advance);
     return () => cancelAnimationFrame(frame);
   }, [playing, hidden, locate]);
-  const { stamp, mile, next } = locate(progress);
+  const { stamp, mile } = locate(progress);
   const hour = Math.floor((progress * route.durationSeconds) / 3600);
   useEffect(() => setHour(Math.min(48, hour)), [hour, setHour]);
+  useEffect(() => {
+    if (playing && !hidden) onProgress(mile);
+  }, [mile, playing, hidden]);
   const ended = progress === 1;
   return (
     <div className="float rounded-2xl px-4 py-3 w-full max-w-[390px]">
@@ -127,9 +131,7 @@ export default function Simulation({
         <b>
           {ended
             ? t("Llegada", "Arrived")
-            : t("Próximo punto", "Next point") +
-              " · " +
-              dist(route.checkpoints[next].mile)}
+            : t("Restan ", "Remaining ") + dist(route.distanceMiles - mile)}
         </b>
       </div>
     </div>

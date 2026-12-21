@@ -35,7 +35,13 @@ Go · Simulate previews an eligible journey in 30 seconds. The truck follows the
 
 Location access is optional and requires localhost or HTTPS and browser permission. The map locator starts and stops a browser watch. The planner can capture a single position as the origin. A trip keeps that origin until edited, and the app sends it to the routing API only when submitting the plan. Live positions are held in memory. Map tiles reflect the visible area.
 
-Choose checkpoint spacing before calculating the trip. The bottom toolbar's Points button opens the arrival forecasts, trip settings and route comparison. Selecting a route closes this panel. Changing the interval requires a new analysis.
+Settings → Route weather controls sampling. The default is 25 miles. A changed interval applies to the next analysis. Trip → Route weather shows arrival forecasts by distance. Wind → Show risk by location reveals the optional sampled risk layer. User-entered stops are separate from these automatic calculations.
+
+### Weather notifications
+
+The selected route shows a warning for its worst High, Severe or No Travel stretch. Consecutive risky samples form one stretch. Simulation and active location use a 10-mile approach window. GPS matching estimates progress within 500 meters of the planned route and can be ambiguous on overlapping roads. Warnings use the forecast from the last analysis. They do not refresh weather or track the vehicle with the app closed.
+
+Sound is enabled by default after user interaction. Settings allows muting and testing the chime. System notifications require permission, HTTPS or localhost and browser support. The service worker displays locally triggered notifications. Simulations only send in-app alerts. Run `node --test tests/*.test.js` in frontend for warning and playback tests.
 
 ### Optional stops
 

@@ -210,20 +210,35 @@ export default function MapView(props) {
         type: "circle",
         source: "checks",
         paint: {
-          "circle-radius": ["interpolate", ["linear"], ["zoom"], 3, 3, 8, 6],
+          "circle-radius": [
+            "interpolate",
+            ["linear"],
+            ["zoom"],
+            3,
+            3.75,
+            7,
+            4.75,
+            11,
+            6,
+          ],
           "circle-color": ["get", "color"],
-          "circle-stroke-width": 1.5,
+          "circle-stroke-width": 0.75,
           "circle-stroke-color": "white",
         },
       });
+      // The route remains continuous over the weather samples.
+      map.moveLayer("dots", "selected");
+      map.setLayoutProperty("dots", "visibility", "none");
       map.on("click", (e) => {
         const box = [
           [e.point.x - 7, e.point.y - 7],
           [e.point.x + 7, e.point.y + 7],
         ];
-        const f = map.queryRenderedFeatures(box, {
+        const features = map.queryRenderedFeatures(box, {
           layers: ["dots", "selected", "alternatives"],
-        })[0];
+        });
+        const f =
+          features.find((item) => item.layer.id === "dots") ?? features[0];
         if (f?.layer.id === "dots") latest.current.check(f.properties.i);
         else if (f) latest.current.select(f.properties.i);
       });
@@ -265,6 +280,14 @@ export default function MapView(props) {
     );
     map.setPaintProperty("outline", "line-color", night ? "#102238" : "#fff");
   }, [theme, ready]);
+  useEffect(() => {
+    if (ready)
+      instance.current.setLayoutProperty(
+        "dots",
+        "visibility",
+        props.showSamples ? "visible" : "none",
+      );
+  }, [props.showSamples, ready]);
   useEffect(() => {
     if (!ready) return;
     fit();

@@ -87,7 +87,7 @@ export function Planner({
   initial,
   t,
   mass,
-  dist,
+  step,
   submit,
   focus,
   length,
@@ -103,8 +103,7 @@ export function Planner({
       initial.routes.length
         ? String(+(initial.lb * (mass === "lb" ? 1 : 0.45359237)).toFixed(3))
         : "",
-    ),
-    [step, S] = useState(initial.step);
+    );
   const pounds = React.useRef(initial.routes.length ? initial.lb : null);
   function setMass(unit) {
     if (pounds.current !== null)
@@ -345,9 +344,7 @@ export function Planner({
           />
         </label>
         <div className="flex items-center justify-between gap-2">
-          <p className="font-semibold text-sm">
-            {t("Puntos de control", "Checkpoints")}
-          </p>
+          <p className="font-semibold text-sm">{t("Distancia", "Distance")}</p>
           <Choices
             label={t("Unidad de distancia", "Distance unit")}
             options={[
@@ -357,25 +354,6 @@ export function Planner({
             value={length}
             change={(v) => save("length", v)}
           />
-        </div>
-        <p className="text-xs muted leading-5 mt-1">
-          {t(
-            `Cada ${dist(step)} estimamos a qué hora pasará el camión y consultamos el viento, la lluvia y la nieve. El color indica el riesgo para la carga. No hace falta detenerse.`,
-            `Every ${dist(step)} we estimate when the truck will pass and check wind, rain and snow. The color shows risk for this load. No stop is required.`,
-          )}
-        </p>
-        <div className="grid grid-cols-3 gap-2 mt-2">
-          {[10, 25, 50].map((x) => (
-            <button
-              type="button"
-              key={x}
-              aria-pressed={step === x}
-              onClick={() => S(x)}
-              className={"btn " + (step === x ? "primary" : "soft")}
-            >
-              {dist(x)}
-            </button>
-          ))}
         </div>
         {error && (
           <p className="text-sm my-2 font-semibold" role="alert">

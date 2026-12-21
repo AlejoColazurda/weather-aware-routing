@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect } from "react";
 import {
-  MapPinned,
+  CloudSun,
   ChevronDown,
   Wind,
   CloudRain,
@@ -20,9 +20,7 @@ export default function Checkpoints({
   keys,
   date,
   units,
-  step,
   hour,
-  edit,
 }) {
   const [expanded, show] = useState(false);
   const list = useRef();
@@ -35,7 +33,9 @@ export default function Checkpoints({
       ? t("Origen", "Origin")
       : j === points.length - 1
         ? t("Destino", "Destination")
-        : t("Punto ", "Point ") + (j + 1);
+        : "";
+  const where = (j) =>
+    [title(j), dist(points[j].mile)].filter(Boolean).join(" · ");
   const precip = (v) =>
     units === "km" ? +(v * 25.4).toFixed(2) + " mm/h" : +v.toFixed(3) + " in/h";
   useEffect(() => {
@@ -47,7 +47,7 @@ export default function Checkpoints({
   return (
     <section
       className="checkpoint"
-      aria-label={t("Puntos de control", "Checkpoints")}
+      aria-label={t("Clima en ruta", "Route weather")}
     >
       <button
         className="flex w-full items-center gap-2 py-3 text-sm font-bold"
@@ -57,10 +57,10 @@ export default function Checkpoints({
           inspect(selected === null ? 0 : null);
         }}
       >
-        <MapPinned size={17} />
-        {t("Puntos de control", "Checkpoints")}
-        <span className="soft rounded-full px-2 py-1 ml-auto text-xs">
-          {points.length}
+        <CloudSun size={17} />
+        {t("Clima en ruta", "Route weather")}
+        <span className="ml-auto muted text-xs">
+          {selected === null ? t("Ver detalle", "View details") : null}
         </span>
         <ChevronDown
           size={17}
@@ -83,7 +83,7 @@ export default function Checkpoints({
               aria-expanded={expanded}
               onClick={() => show(!expanded)}
             >
-              {title(i)} · {dist(p.mile)}
+              {where(i)}
               <ChevronDown size={15} />
             </button>
             <button
@@ -118,7 +118,7 @@ export default function Checkpoints({
                     className="size-2.5 rounded-full"
                     style={{ background: "var(--" + palette[risk(pt)] + ")" }}
                   />
-                  {title(j)} · {dist(pt.mile)}
+                  {where(j)}
                   <span className="ml-auto">{labels[risk(pt)]}</span>
                 </button>
               ))}
@@ -127,7 +127,7 @@ export default function Checkpoints({
           <div aria-live="polite" className="py-3 text-sm">
             <div className="flex flex-wrap gap-1 items-center justify-between">
               <span>
-                {t("Llegada", "Arrival")} · {date(p.eta)}
+                {t("Paso estimado", "Expected time")} · {date(p.eta)}
               </span>
               <span className="flex items-center gap-1 font-bold">
                 <span
@@ -172,12 +172,6 @@ export default function Checkpoints({
               </div>
             )}
           </div>
-          <button
-            className="text-xs accent pb-3 font-bold"
-            onClick={() => edit("step")}
-          >
-            {t("Cambiar intervalo", "Change interval")} · {dist(step)}
-          </button>
         </>
       )}
     </section>

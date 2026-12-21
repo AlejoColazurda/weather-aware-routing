@@ -1,3 +1,4 @@
+import { AlertSettings, Notice, useAlerts } from "./Alerts";
 import Welcome from "./Welcome";
 import Simulation from "./Simulation";
 import Checkpoints from "./Checkpoints";
@@ -27,7 +28,7 @@ import {
   CalendarDays,
   SlidersHorizontal,
   MapPinned,
-  Milestone,
+  ListFilter,
   Menu,
   Pencil,
   Search,
@@ -86,6 +87,7 @@ function App({ initialPrefs }) {
     }
   }
   let { lang, length, volume, mass } = prefs;
+  const spacing = [10, 25, 50].includes(prefs.spacing) ? prefs.spacing : 25;
   let t = (es, en) => (lang === "es" ? es : en);
   let [mobile, mobileSet] = state(innerWidth <= 760),
     [index, set] = state(0),
@@ -137,8 +139,6 @@ function App({ initialPrefs }) {
     if (panel) {
       dialog.current.showModal();
       dialog.current.scrollTop = 0;
-      if (focus === "step" && panel === "edit")
-        dialog.current.querySelector("form [aria-pressed=true]")?.focus();
       if (panel === "edit")
         dialog.current
           .querySelectorAll(
@@ -350,7 +350,7 @@ function App({ initialPrefs }) {
       {r
         ? load.toLocaleString(lang) + " " + mass
         : t("Ingresar peso", "Enter weight")}{" "}
-      · {t("Cada", "Every")} {dist(trip.step)} <Pencil size={14} />
+      <Pencil size={14} />
     </button>
   );
   const details = (
@@ -401,12 +401,10 @@ function App({ initialPrefs }) {
               key={r.id}
               route={r}
               selected={point}
-              step={trip.step}
               hour={on ? h : null}
               units={length}
               {...{
                 inspect,
-                edit,
                 t,
                 dist,
                 speed,
@@ -535,11 +533,24 @@ function App({ initialPrefs }) {
     inspect(null);
     setLevel(snap[0]);
   };
-  const pointsText = t("Puntos de control", "Checkpoints");
+  const tripText = t("Detalles del viaje", "Trip details");
   const visible = !r || detailsOpen;
+  const alerts = useAlerts({
+    route: r,
+    gps,
+    prefs,
+    simulation,
+    t,
+    dist,
+    speed,
+    labels,
+    date,
+  });
   return (
     <>
+      <Notice alerts={alerts} t={t} check={check} />
       <MapView
+        showSamples={!!prefs.weatherMarks}
         {...{
           trip,
           index,
@@ -633,6 +644,7 @@ function App({ initialPrefs }) {
               <Simulation
                 {...{ api, t, date, dist }}
                 route={r}
+                onProgress={alerts.progress}
                 setHour={setH}
                 close={exitSimulation}
                 hidden={!!panel || (mobile && level !== snap[0])}
@@ -704,13 +716,13 @@ function App({ initialPrefs }) {
                       "btn gap-0! flex-col text-[11px]! px-2 rounded-full! " +
                       (detailsOpen ? "accent soft" : "")
                     }
-                    aria-label={pointsText}
-                    title={pointsText}
+                    aria-label={tripText}
+                    title={tripText}
                     aria-expanded={detailsOpen}
-                    onClick={() => (detailsOpen ? closeDetails() : check(0))}
+                    onClick={() => (detailsOpen ? closeDetails() : check(null))}
                   >
-                    <Milestone size={18} />
-                    {t("Puntos", "Points")}
+                    <ListFilter size={18} />
+                    {t("Viaje", "Trip")}
                   </button>
                 </div>
               </>
@@ -849,7 +861,8 @@ function App({ initialPrefs }) {
             <Planner
               current={gps.location}
               initial={trip}
-              {...{ focus, t, mass, dist, submit, length, save }}
+              step={spacing}
+              {...{ focus, t, mass, submit, length, save }}
             />
           )}
           {panel === "settings" ? (
@@ -881,6 +894,49 @@ function App({ initialPrefs }) {
                 t(["Libras", "Kilogramos"], ["Pounds", "Kilograms"]),
                 ["lb", "kg"],
               )}
+              <AlertSettings {...{ prefs, save, t }} />
+              <fieldset className="my-3 soft rounded-2xl p-3">
+                <legend className="sr-only">
+                  {t("Clima en ruta", "Route weather")}
+                </legend>
+                <h3 className="font-bold text-sm mb-1">
+                  {t("Clima en ruta", "Route weather")}
+                </h3>
+                <p className="text-sm muted leading-5">
+                  {t(
+                    "Elegí cada cuánto calcular el riesgo al pasar. Menor distancia da más detalle. No hace falta parar.",
+                    "Choose how often to check risk along the route. Shorter intervals give more detail. No stops required.",
+                  )}
+                </p>
+                <div className="grid grid-cols-3 gap-1 mt-3">
+                  {[10, 25, 50].map((v) => (
+                    <button
+                      key={v}
+                      className={"btn " + (v === spacing ? "primary" : "paper")}
+                      aria-pressed={v === spacing}
+                      onClick={() => save("spacing", v)}
+                    >
+                      {dist(v)}
+                    </button>
+                  ))}
+                </div>
+                {r && trip.step !== spacing && (
+                  <div className="text-xs mt-3">
+                    {t("El viaje actual usa", "This trip uses")}{" "}
+                    {dist(trip.step)}.{" "}
+                    {t(
+                      "El cambio se aplica al volver a calcular.",
+                      "Recalculate to apply the change.",
+                    )}
+                    <button
+                      className="btn accent w-full"
+                      onClick={() => edit("time")}
+                    >
+                      {t("Revisar viaje", "Review trip")}
+                    </button>
+                  </div>
+                )}
+              </fieldset>
               {select(
                 t("Combustible", "Fuel"),
                 "volume",
@@ -912,6 +968,15 @@ function App({ initialPrefs }) {
                   onChange={() => toggle(!on)}
                 />
               </label>
+              <label className="flex justify-between py-3">
+                {t("Mostrar riesgo por ubicación", "Show risk by location")}
+                <input
+                  type="checkbox"
+                  checked={!!prefs.weatherMarks}
+                  onChange={(e) => save("weatherMarks", e.target.checked)}
+                  className="size-5"
+                />
+              </label>
               <div className="grid gap-3 text-sm leading-5">
                 <p>
                   <b>{t("Línea azul o celeste", "Blue or cyan line")}</b> ·{" "}
@@ -928,10 +993,10 @@ function App({ initialPrefs }) {
                   )}
                 </p>
                 <p>
-                  <b>{t("Puntos", "Dots")}</b> ·{" "}
+                  <b>{t("Marcas sobre la ruta", "Route markings")}</b> ·{" "}
                   {t(
-                    "Riesgo al llegar según viento, lluvia, nieve y carga. Tocá un punto para ver los valores.",
-                    "Risk at arrival based on wind, rain, snow and load. Tap a dot for details.",
+                    "Indican el riesgo al pasar según el clima y la carga. Tocá una marca o abrí Viaje → Clima en ruta.",
+                    "Risk at arrival based on weather and load. Tap a mark or open Trip → Route weather.",
                   )}
                 </p>
                 <div className="flex flex-wrap gap-2 text-xs">
@@ -995,7 +1060,7 @@ function App({ initialPrefs }) {
               ))}
               <button className="btn soft w-full mt-4" onClick={() => check(0)}>
                 <MapPinned size={17} />
-                {t("Ver puntos", "See checkpoints")}
+                {t("Ver clima en ruta", "View route weather")}
               </button>
             </>
           )}
