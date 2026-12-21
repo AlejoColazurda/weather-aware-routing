@@ -1,5 +1,5 @@
 import pytest
-from trips.risk import classify, summarize, recommend, Risk
+from trips.risk import Risk, classify, recommend, summarize
 
 
 @pytest.mark.parametrize(
@@ -14,7 +14,7 @@ def test_boundaries(variable, thresholds):
     for index, t in enumerate(thresholds):
 
         def evaluate(x):
-            args = dict(wind=0, rain=0, snow=0, load=0)
+            args = {"wind": 0, "rain": 0, "snow": 0, "load": 0}
             args[variable] = x
             return classify(**args)
 
@@ -42,9 +42,9 @@ def test_load(wind, load, expected):
 def test_partial_segment():
     summary = summarize(
         [
-            dict(mile=0, risk="LOW"),
-            dict(mile=25, risk="LOW"),
-            dict(mile=28, risk="HIGH"),
+            {"mile": 0, "risk": "LOW"},
+            {"mile": 25, "risk": "LOW"},
+            {"mile": 28, "risk": "HIGH"},
         ]
     )
     assert summary["riskMiles"]["HIGH"] == 3
@@ -53,12 +53,12 @@ def test_partial_segment():
 
 def test_priority():
     def route(i, severe, high, average, time, blocked=0):
-        return dict(
-            id=i,
-            riskMiles=dict(SEVERE=severe, HIGH=high, NO_TRAVEL=blocked),
-            averageRisk=average,
-            durationSeconds=time,
-        )
+        return {
+            "id": i,
+            "riskMiles": {"SEVERE": severe, "HIGH": high, "NO_TRAVEL": blocked},
+            "averageRisk": average,
+            "durationSeconds": time,
+        }
 
     routes = [route("unknown", 0, 0, None, 1), route("blocked", 0, 0, 1, 1, 1)]
     assert recommend(routes) is None

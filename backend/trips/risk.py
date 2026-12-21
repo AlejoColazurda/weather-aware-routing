@@ -1,7 +1,8 @@
 """Risk policy. Measurements use mph, inches/hour and pounds."""
 
-from enum import IntEnum
+import itertools
 from bisect import bisect_right
+from enum import IntEnum
 from math import isfinite
 
 
@@ -29,7 +30,7 @@ def classify(wind: float, rain: float, snow: float, load: float) -> Risk:
 def summarize(points: list[dict]) -> dict:
     miles = {level.name: 0.0 for level in Risk}
     unknown = 0.0
-    for left, right in zip(points, points[1:]):
+    for left, right in itertools.pairwise(points):
         length = right["mile"] - left["mile"]
         if not left["risk"] or not right["risk"]:
             unknown += length
@@ -42,7 +43,7 @@ def summarize(points: list[dict]) -> dict:
         if total and not unknown
         else None
     )
-    return dict(riskMiles=miles, unknownMiles=unknown, averageRisk=average)
+    return {"riskMiles": miles, "unknownMiles": unknown, "averageRisk": average}
 
 
 def recommend(routes: list[dict]) -> str | None:
