@@ -28,6 +28,15 @@ def conditions(hourly: dict, stamp: float) -> dict | None:
     return {"windMph": mph, "rainInPerHour": rain, "snowInPerHour": snow}
 
 
+def risk_at(hourly, stamp, load):
+    weather = conditions(hourly, stamp)
+    if weather is None:
+        return None
+    return classify(
+        weather["windMph"], weather["rainInPerHour"], weather["snowInPerHour"], load
+    ).name
+
+
 def enrich(
     points: list[dict], load: float, forecast_start: float | None = None
 ) -> None:
@@ -62,6 +71,13 @@ def enrich(
                         p["hourlyWindMph"] = timeline
                 for p in groups[key]:
                     weather = conditions(row["hourly"], p["eta"].timestamp())
+                    if forecast_start is not None:
+                        p["_later"] = [
+                            risk_at(
+                                row["hourly"], p["eta"].timestamp() + 3600 * hour, load
+                            )
+                            for hour in range(1, 49)
+                        ]
                     if weather:
                         p.update(
                             weather=weather,

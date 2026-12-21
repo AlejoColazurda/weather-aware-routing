@@ -10,7 +10,7 @@ from rest_framework.response import Response
 
 from .long_routes import DistanceLimit
 from .providers import GEOCODE, alternatives, fetch, via
-from .risk import recommend, summarize
+from .risk import departure_window, recommend, summarize
 from .sampling import itinerary, sample
 from .weather import enrich
 
@@ -201,6 +201,8 @@ def analyze(request):
     if any(p["risk"] is None for p in points):
         warnings.append("INCOMPLETE_WEATHER")
     for r in routes:
+        if d["includeForecast"]:
+            r["departureWindow"] = departure_window(r)
         r.update(summarize(r["checkpoints"]))
         r["arrivalTime"] = r["checkpoints"][-1]["eta"]
     best = recommend(routes)

@@ -53,12 +53,45 @@ def recommend(routes: list[dict]) -> str | None:
         if r["averageRisk"] is not None and not r["riskMiles"]["NO_TRAVEL"]
     ]
 
-    def rank(r):
-        return (
-            r["riskMiles"]["SEVERE"],
-            r["riskMiles"]["HIGH"],
-            r["averageRisk"],
-            r["durationSeconds"],
-        )
-
     return min(eligible, key=rank)["id"] if eligible else None
+
+
+def rank(r):
+    return (
+        r["riskMiles"]["SEVERE"],
+        r["riskMiles"]["HIGH"],
+        r["averageRisk"],
+        r["durationSeconds"],
+    )
+
+
+def departure_window(route):
+    """Reuse the route geometry and shift every ETA by the same whole hours."""
+    points = route["checkpoints"]
+    later = [p.pop("_later", None) for p in points]
+    best = None
+    available = 0
+    for hour in range(49):
+        risks = [
+            p["risk"] if not hour else values[hour - 1] if values else None
+            for p, values in zip(points, later, strict=True)
+        ]
+        if None in risks:
+            continue
+        available += 1
+        if "NO_TRAVEL" in risks:
+            continue
+        summary = summarize(
+            [
+                {"mile": p["mile"], "risk": risk}
+                for p, risk in zip(points, risks, strict=True)
+            ]
+        )
+        candidate = {
+            **summary,
+            "durationSeconds": route["durationSeconds"],
+            "delayHours": hour,
+        }
+        if best is None or rank(candidate) < rank(best):
+            best = candidate
+    return {"completeHours": available, "best": best}

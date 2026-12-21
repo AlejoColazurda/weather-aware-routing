@@ -37,6 +37,14 @@ Location access is optional and requires localhost or HTTPS and browser permissi
 
 Settings → Route weather controls sampling. The default is 25 miles. A changed interval applies to the next analysis. Trip → Route weather shows arrival forecasts by distance. Wind → Show risk by location reveals the optional sampled risk layer. User-entered stops are separate from these automatic calculations.
 
+### Departure comparison
+
+Open Trip → Best departure time to compare the selected departure and the next 48 hourly offsets for this route. Each ETA shifts by the delay. The comparison reuses the original forecast and load rules, skips incomplete and No Travel options, and ranks the rest by severe miles, high miles and average risk. Ties go to the earliest departure. Recalculating requests a fresh analysis for all routes and may select a different route. The map timeline changes only the wind display. Starting GPS from Go requires confirmation for severe risk.
+
+### Vercel configuration
+
+The repository root contains the Vite build configuration for Vercel. The two Python entry points under `api/v1` use Django WSGI. Use the repository root with the Other preset, set a private `DJANGO_SECRET_KEY` in the target environment and include any custom domain in `ALLOWED_HOSTS`. Vercel host variables are recognized automatically. The shared public routing and forecast providers have usage limits. Verify large trip response sizes and timeouts before enabling public traffic.
+
 ### Weather notifications
 
 The selected route shows a warning for its worst High, Severe or No Travel stretch. Consecutive risky samples form one stretch. Live location uses a 10-mile approach window. GPS matching estimates progress within 500 meters of the planned route and can be ambiguous on overlapping roads. Warnings use the forecast from the last analysis. They do not refresh weather or track the vehicle with the app closed.

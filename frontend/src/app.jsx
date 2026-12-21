@@ -1,3 +1,4 @@
+import { Departure } from "./Departure";
 import { useOnline } from "./network";
 import { AlertSettings, Notice, useAlerts } from "./Alerts";
 import Welcome from "./Welcome";
@@ -377,6 +378,13 @@ function App({ initialPrefs }) {
       </button>
       {r && (
         <>
+          <button
+            className="btn soft w-full mt-2"
+            onClick={() => open("departure")}
+          >
+            <Clock3 size={16} />
+            {t("Mejor horario de salida", "Best departure time")}
+          </button>
           {r.visits && (
             <ol className="mt-3 grid gap-2 text-xs">
               {r.visits.map((v, j) => (
@@ -576,6 +584,13 @@ function App({ initialPrefs }) {
   );
   const tripText = t("Detalles del viaje", "Trip details");
   const visible = !r || detailsOpen;
+  const toggleGps = () => {
+    inspect(null);
+    expand(false);
+    closeDetails();
+    open("");
+    gps.toggle();
+  };
   const alerts = useAlerts({
     route: r,
     gps,
@@ -721,14 +736,11 @@ function App({ initialPrefs }) {
               <button
                 className="btn primary min-w-28! rounded-full! px-4"
                 onClick={() => {
-                  if (blocked(r) && !gps.active) {
-                    open("info");
+                  if (!gps.active && (blocked(r) || r.riskMiles.SEVERE > 0)) {
+                    open("departure");
                     return;
                   }
-                  inspect(null);
-                  expand(false);
-                  closeDetails();
-                  gps.toggle();
+                  toggleGps();
                 }}
               >
                 {gps.active ? (
@@ -867,6 +879,7 @@ function App({ initialPrefs }) {
                   menu: logo,
 
                   info: name(index),
+                  departure: name(index) + " · " + t("Salida", "Departure"),
                 }[panel]
               }
             </h2>
@@ -1075,9 +1088,39 @@ function App({ initialPrefs }) {
               </p>
             </>
           ) : null}
+          {panel === "departure" && r && (
+            <Departure
+              route={r}
+              {...{
+                trip,
+                t,
+                date,
+                dist,
+                speed,
+                length,
+                mass,
+                submit,
+                edit,
+                online,
+              }}
+              alternatives={() => check(null)}
+              confirm={
+                !blocked(r) && r.riskMiles.SEVERE > 0 && !gps.active
+                  ? toggleGps
+                  : null
+              }
+            />
+          )}
           {panel === "info" && r && (
             <>
               {badge(r)}
+              <button
+                className="btn soft mt-3 w-full"
+                onClick={() => open("departure")}
+              >
+                <Clock3 size={16} />
+                {t("Mejor horario de salida", "Best departure time")}
+              </button>
               <p className="mt-3">
                 {trip.a.label} → {sequence(r)} · {toll(r)}
               </p>

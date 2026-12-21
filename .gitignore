@@ -9,3 +9,6 @@ __pycache__/
 node_modules/
 dist/
 .vite/
+.vercel/
+.env.local
+.env.*.local

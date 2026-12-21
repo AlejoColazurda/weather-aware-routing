@@ -151,39 +151,23 @@ export function Planner({
     fail("");
     abort.current = new AbortController();
     try {
-      const r = await fetch("/api/v1/trips/analyze", {
-        method: "POST",
-        signal: abort.current.signal,
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          origin: a,
+      const result = await analyzeTrip(
+        {
+          a,
+          b,
           stops,
           optimizeOrder: !!stops.length && optimize,
-          destination: b,
-          departureTime: dt.toISOString(),
-          loadWeightLbs: lb,
-          samplingIntervalMiles: step,
-          includeForecast: true,
-        }),
-      });
-      if (!r.ok) {
-        fail(await requestError(t, r));
-        return;
-      }
-      const result = await r.json();
-      if (!result.routes?.length) throw Error();
-      submit({
-        a,
-        b,
-        stops,
-        optimizeOrder: !!stops.length && optimize,
-        lb,
-        time,
-        step,
-        ...result,
-      });
+          lb,
+          time,
+          step,
+        },
+        t,
+        abort.current.signal,
+      );
+      submit(result);
     } catch (e) {
-      if (e.name !== "AbortError") fail(await requestError(t));
+      if (e.name !== "AbortError")
+        fail(e.userMessage || (await requestError(t)));
     } finally {
       load(false);
     }
@@ -368,4 +352,41 @@ export function Planner({
       </fieldset>
     </form>
   );
+}
+export async function analyzeTrip(
+  { a, b, stops, optimizeOrder, lb, time, step },
+  t,
+  signal,
+) {
+  const dt = new Date(time);
+  const r = await fetch("/api/v1/trips/analyze", {
+    method: "POST",
+    signal,
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      origin: a,
+      stops,
+      optimizeOrder,
+      destination: b,
+      departureTime: dt.toISOString(),
+      loadWeightLbs: lb,
+      samplingIntervalMiles: step,
+      includeForecast: true,
+    }),
+  });
+  if (!r.ok) {
+    throw Object.assign(new Error(), { userMessage: await requestError(t, r) });
+  }
+  const result = await r.json();
+  if (!result.routes?.length) throw Error();
+  return {
+    a,
+    b,
+    stops,
+    optimizeOrder,
+    lb,
+    time,
+    step,
+    ...result,
+  };
 }
