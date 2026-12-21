@@ -1,0 +1,141 @@
+from datetime import UTC
+from math import isfinite
+
+import httpx
+from django.utils.dateparse import parse_datetime
+from rest_framework import serializers
+from rest_framework.decorators import api_view
+from rest_framework.response import Response
+
+from .providers import GEOCODE, alternatives, fetch
+from .risk import recommend, summarize
+from .sampling import sample
+from .weather import enrich
+
+
+class Location(serializers.Serializer):
+    lat = serializers.FloatField(min_value=-90, max_value=90)
+    lng = serializers.FloatField(min_value=-180, max_value=180)
+
+    def validate(self, attrs):
+        if not all(map(isfinite, attrs.values())):
+            raise serializers.ValidationError("Invalid coordinates.")
+        return attrs
+
+
+class Trip(serializers.Serializer):
+    origin = Location()
+    destination = Location()
+    departureTime = serializers.CharField(max_length=64)
+    loadWeightLbs = serializers.FloatField(min_value=0)
+    samplingIntervalMiles = serializers.ChoiceField(choices=[10, 25, 50])
+
+    def validate_loadWeightLbs(self, value):
+        if not isfinite(value):
+            raise serializers.ValidationError("Invalid weight.")
+        return value
+
+    def validate_departureTime(self, value):
+        try:
+            dt = parse_datetime(value)
+            if dt and dt.tzinfo:
+                return dt.astimezone(UTC)
+        except (ValueError, OverflowError):
+            pass
+        raise serializers.ValidationError("Include an ISO 8601 time and UTC offset.")
+
+    def validate(self, attrs):
+        if attrs["origin"] == attrs["destination"]:
+            raise serializers.ValidationError("Choose distinct locations.")
+        return attrs
+
+
+def addresses(query: str) -> list[dict]:
+    data = fetch(
+        "https://photon.komoot.io/api/", {"q": query, "limit": 7, "lang": "en"}
+    )
+    results = []
+    for feature in data["features"]:
+        props = feature["properties"]
+        lng, lat = feature["geometry"]["coordinates"]
+        street = " ".join(filter(None, [props.get("housenumber"), props.get("street")]))
+        fields = [
+            props.get("name"),
+            street,
+            props.get("city"),
+            props.get("state"),
+            props.get("country"),
+        ]
+        label = ", ".join(dict.fromkeys(filter(None, fields)))
+        results.append({"label": label, "lat": lat, "lng": lng, "timezone": None})
+    return results
+
+
+@api_view(["GET"])
+def search(request):
+    query = request.query_params.get("q", "").strip()
+    if not 2 <= len(query) <= 100:
+        return Response({"detail": "Enter 2 to 100 characters."}, status=400)
+    try:
+        if any(c.isdigit() for c in query) or "," in query:
+            return Response(addresses(query))
+        rows = fetch(GEOCODE, {"name": query, "count": 7, "language": "en"}).get(
+            "results", []
+        )
+        if not rows:
+            return Response(addresses(query))
+        return Response(
+            [
+                {
+                    "label": ", ".join(
+                        filter(None, [r["name"], r.get("admin1"), r.get("country")])
+                    ),
+                    "lat": r["latitude"],
+                    "lng": r["longitude"],
+                    "timezone": r.get("timezone"),
+                }
+                for r in rows
+            ]
+        )
+    except (httpx.HTTPError, KeyError, ValueError, TypeError, AttributeError):
+        return Response({"detail": "Location lookup unavailable."}, status=502)
+
+
+@api_view(["POST"])
+def analyze(request):
+    serializer = Trip(data=request.data)
+    serializer.is_valid(raise_exception=True)
+    d = serializer.validated_data
+    try:
+        legs = alternatives(d["origin"], d["destination"])
+        routes = [
+            dict(
+                id=f"route_{i}",
+                **sample(leg, d["departureTime"], d["samplingIntervalMiles"]),
+            )
+            for i, leg in enumerate(legs, 1)
+        ]
+    except httpx.HTTPStatusError as exc:
+        if exc.response.status_code in (400, 404):
+            return Response(
+                {"detail": "No truck route for these locations."}, status=422
+            )
+        return Response({"detail": "Routing provider unavailable."}, status=502)
+    except (httpx.HTTPError, KeyError, ValueError, IndexError, TypeError):
+        return Response({"detail": "Could not retrieve valid routes."}, status=502)
+    points = [p for r in routes for p in r["checkpoints"]]
+    enrich(points, d["loadWeightLbs"])
+    warnings = []
+    if len(routes) < 3:
+        warnings.append("FEWER_THAN_THREE_ROUTES")
+    if any(p["risk"] is None for p in points):
+        warnings.append("INCOMPLETE_WEATHER")
+    for r in routes:
+        r.update(summarize(r["checkpoints"]))
+        r["arrivalTime"] = r["checkpoints"][-1]["eta"]
+    best = recommend(routes)
+    if best is None:
+        warnings.append("NO_ELIGIBLE_ROUTE")
+    return Response(
+        {"routes": routes, "recommendedRouteId": best, "warnings": warnings}
+    )
