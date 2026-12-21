@@ -240,7 +240,17 @@ function App({ initialPrefs }) {
         type: "text/csv;charset=utf-8",
       }),
     );
-    a.download = "Wayline.csv";
+    const city = (place) =>
+      short(place)
+        .normalize("NFD")
+        .replace(/\p{M}/gu, "")
+        .toLowerCase()
+        .replace(/[^\p{L}\p{N}]+/gu, "-")
+        .replace(/^-|-$/g, "")
+        .slice(0, 40) || `${place.lat}_${place.lng}`;
+    const weight = +load.toFixed(3);
+    const date = trip.time.slice(0, 10);
+    a.download = `wayline-${city(trip.a)}-${city(last)}-${weight}${mass}-${date}.csv`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   }

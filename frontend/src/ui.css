@@ -163,6 +163,16 @@ aside {
   scrollbar-width: thin;
 }
 
+@media (max-width: 1024px), (pointer: coarse) {
+  :root,
+  :root * {
+    scrollbar-width: none;
+  }
+  ::-webkit-scrollbar {
+    display: none;
+  }
+}
+
 .float,
 dialog {
   background: color-mix(in srgb, var(--panel) 86%, transparent);
