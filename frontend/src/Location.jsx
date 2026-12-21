@@ -2,6 +2,11 @@ import React, { useState, useEffect, useRef } from "react";
 import { LocateFixed, LoaderCircle, LocateOff } from "lucide-react";
 
 function message(code, t) {
+  if (code === 3)
+    return t(
+      "La ubicación tardó demasiado. Reintentá o escribí el origen.",
+      "Location request timed out. Retry or type the origin.",
+    );
   if (code === 1)
     return t(
       "Permiso denegado. Podés habilitar la ubicación en el navegador o escribir el origen.",

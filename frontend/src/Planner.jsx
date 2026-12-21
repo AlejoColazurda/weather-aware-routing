@@ -1,16 +1,18 @@
+import { requestError, useOnline } from "./network";
 import { Choices } from "./Welcome";
 import { OriginButton } from "./Location";
 import React, { useEffect, useState } from "react";
 import { ArrowDownUp, Search, LoaderCircle } from "lucide-react";
 
 function Place({ label, value, change, t, focus }) {
+  const online = useOnline();
   const [items, show] = useState([]),
     [status, set] = useState("");
   useEffect(() => {
     show([]);
     set("");
     const q = value.label.trim();
-    if (value.lat != null || q.length < 2) return;
+    if (!online || value.lat != null || q.length < 2) return;
     const ac = new AbortController();
     const timer = setTimeout(async () => {
       set(t("Buscando…", "Searching…"));
@@ -19,27 +21,25 @@ function Place({ label, value, change, t, focus }) {
           "/api/v1/locations/search?q=" + encodeURIComponent(q),
           { signal: ac.signal },
         );
-        if (!r.ok) throw Error();
+        if (!r.ok) {
+          const message = await requestError(t, r, true);
+          if (!ac.signal.aborted) set(message);
+          return;
+        }
         const rows = await r.json();
         if (!ac.signal.aborted) {
           show(rows);
           set(rows.length ? "" : t("Sin resultados", "No matches"));
         }
       } catch {
-        if (!ac.signal.aborted)
-          set(
-            t(
-              "No se pudo buscar. Intentá de nuevo.",
-              "Search failed. Try again.",
-            ),
-          );
+        if (!ac.signal.aborted) set(await requestError(t));
       }
     }, 400);
     return () => {
       clearTimeout(timer);
       ac.abort();
     };
-  }, [value]);
+  }, [value, online]);
   return (
     <div className="mb-3">
       <label>
@@ -112,6 +112,7 @@ export function Planner({
       );
     save("mass", unit);
   }
+  const online = useOnline();
   const [busy, load] = useState(false),
     [error, fail] = useState("");
   const valid =
@@ -166,14 +167,7 @@ export function Planner({
         }),
       });
       if (!r.ok) {
-        fail(
-          r.status === 422
-            ? t("No encontramos una ruta para camión.", "No truck route found.")
-            : t(
-                "El proveedor no pudo calcular este viaje. Reintentá.",
-                "Route provider unavailable. Try again.",
-              ),
-        );
+        fail(await requestError(t, r));
         return;
       }
       const result = await r.json();
@@ -189,13 +183,7 @@ export function Planner({
         ...result,
       });
     } catch (e) {
-      if (e.name !== "AbortError")
-        fail(
-          t(
-            "No se pudo conectar. Volvé a intentar.",
-            "Connection failed. Try again.",
-          ),
-        );
+      if (e.name !== "AbortError") fail(await requestError(t));
     } finally {
       load(false);
     }
@@ -355,12 +343,16 @@ export function Planner({
             change={(v) => save("length", v)}
           />
         </div>
-        {error && (
+        {online && error && (
           <p className="text-sm my-2 font-semibold" role="alert">
             {error}
           </p>
         )}
-        <button type="submit" className="btn primary w-full mt-5">
+        <button
+          disabled={!online}
+          type="submit"
+          className="btn primary w-full mt-5"
+        >
           {busy ? (
             <>
               <LoaderCircle size={18} className="animate-spin" />

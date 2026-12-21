@@ -69,6 +69,7 @@ def sample(leg: dict, departure: datetime, interval: int) -> dict:
         points.append(checkpoint(points[-1]["mile"] + interval))
     points.append(checkpoint(distance))
     return {
+        "segmented": leg.get("segmented", False),
         "hasToll": leg["summary"].get("has_toll"),
         "distanceMiles": distance,
         "durationSeconds": seconds,
@@ -102,5 +103,6 @@ def itinerary(legs, order, departure, interval):
         "durationSeconds": seconds,
         "checkpoints": points,
         "visits": visits,
+        "segmented": any(leg.get("segmented") for leg in legs),
         "hasToll": True if any(flags) else None if None in flags else False,
     }

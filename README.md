@@ -69,7 +69,9 @@ POST /api/v1/trips/analyze accepts JSON. Replace the sample time with an upcomin
 }
 ```
 
-The response includes routes, recommendedRouteId and warnings. Each route includes a GeoJSON LineString in longitude/latitude order, distanceMiles, durationSeconds, arrivalTime, checkpoints, riskMiles, unknownMiles and averageRisk. Each checkpoint includes its mile marker, coordinates, UTC ETA, weather and risk. Invalid inputs return 400, unroutable pairs can return 422 and upstream routing failures return 502.
+The response includes routes, recommendedRouteId and warnings. Each route includes a GeoJSON LineString in longitude/latitude order, distanceMiles, durationSeconds, arrivalTime, checkpoints, riskMiles, unknownMiles and averageRisk. Each checkpoint includes its mile marker, coordinates, UTC ETA, weather and risk. Invalid inputs return 400, unroutable pairs can return 422 and upstream routing failures return 502. The API distinguishes NO_ROUTE and DISTANCE_LIMIT (422), RATE_LIMIT (429), TIMEOUT (504) and UNAVAILABLE (502).
+
+When Valhalla reports distance error 154, Wayline first tries individual user-defined legs. For an oversized leg it sends only the two endpoints rounded to two decimal places to [OSRM](https://project-osrm.org/) for a coarse road corridor. Set ROUTE_GUIDE_URL to a compatible driving endpoint or an empty string to disable this fallback. Wayline chooses up to eight sections and requests each with Valhalla's truck profile. Only matching endpoints are joined. The result carries SEGMENTED_ROUTE and preserves sampling across joins. This produces one candidate per split leg and may miss better routes. The public services are for testing. Use dedicated services for production.
 
 ## Decisions and limits
 

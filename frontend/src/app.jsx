@@ -1,3 +1,4 @@
+import { useOnline } from "./network";
 import { AlertSettings, Notice, useAlerts } from "./Alerts";
 import Welcome from "./Welcome";
 import Simulation from "./Simulation";
@@ -450,13 +451,43 @@ function App({ initialPrefs }) {
               )}
             </p>
           )}
-          {trip.warnings?.includes("INCOMPLETE_ORDERS") && (
-            <p>
+          {r?.segmented && (
+            <p className="text-sm muted mb-2">
               {t(
-                "Algunos órdenes no tienen ruta disponible.",
-                "Some orders have no available route.",
+                "Calculamos el viaje por tramos sin agregar paradas.",
+                "Trip calculated in sections without adding stops.",
               )}
             </p>
+          )}
+          {r?.checkpoints.some((p) => p.risk == null) && (
+            <p role="status" className="text-sm font-semibold mb-2">
+              {r.checkpoints.every((p) => p.risk == null)
+                ? t(
+                    "Sin pronóstico para este viaje. Revisá la fecha de salida o reintentá más tarde.",
+                    "No forecast for this trip. Check the departure date or retry later.",
+                  )
+                : t(
+                    "Faltan datos del clima en parte del recorrido. Revisá los tramos sin datos antes de salir.",
+                    "Weather data is missing along the route. Review unknown sections before leaving.",
+                  )}
+            </p>
+          )}
+          {trip.warnings?.includes("DISTANCE_LIMIT") ? (
+            <p>
+              {t(
+                "Algunos órdenes superan el límite de distancia.",
+                "Some orders exceed the distance limit.",
+              )}
+            </p>
+          ) : (
+            trip.warnings?.includes("INCOMPLETE_ORDERS") && (
+              <p>
+                {t(
+                  "Algunos órdenes no tienen ruta disponible.",
+                  "Some orders have no available route.",
+                )}
+              </p>
+            )
           )}
           {!trip.recommendedRouteId && (
             <div className="mb-3 font-semibold text-sm">
@@ -543,6 +574,18 @@ function App({ initialPrefs }) {
     inspect(null);
     setLevel(snap[0]);
   };
+  const online = useOnline();
+  const offline = !online && (
+    <p
+      role="status"
+      className="text-sm font-semibold rounded-xl px-3 py-2 soft"
+    >
+      {t(
+        "Sin conexión. Revisá el Wi-Fi o los datos móviles.",
+        "Offline. Check Wi-Fi or mobile data.",
+      )}
+    </p>
+  );
   const tripText = t("Detalles del viaje", "Trip details");
   const visible = !r || detailsOpen;
   const alerts = useAlerts({
@@ -558,6 +601,11 @@ function App({ initialPrefs }) {
   });
   return (
     <>
+      {!panel && offline && (
+        <div className="float fixed z-20 top-20 left-1/2 -translate-x-1/2 rounded-xl w-[min(75vw,360px)] pointer-events-none">
+          {offline}
+        </div>
+      )}
       <Notice alerts={alerts} t={t} check={check} />
       <MapView
         showSamples={!!prefs.weatherMarks}
@@ -831,6 +879,7 @@ function App({ initialPrefs }) {
         }}
       >
         <div>
+          {offline}
           <div className="flex justify-between items-center pb-3">
             <h2 id="title" className="text-xl font-bold">
               {

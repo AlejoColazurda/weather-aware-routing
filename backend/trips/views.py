@@ -8,6 +8,7 @@ from rest_framework import serializers
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
 
+from .long_routes import DistanceLimit
 from .providers import GEOCODE, alternatives, fetch, via
 from .risk import recommend, summarize
 from .sampling import itinerary, sample
@@ -53,6 +54,20 @@ class Trip(serializers.Serializer):
         if len({(p["lat"], p["lng"]) for p in places}) != len(places):
             raise serializers.ValidationError("Choose distinct locations.")
         return attrs
+
+
+def provider_error(exc, service):
+    if isinstance(exc, httpx.TimeoutException):
+        return Response(
+            {"code": "TIMEOUT", "detail": f"{service} timed out."}, status=504
+        )
+    if isinstance(exc, httpx.HTTPStatusError) and exc.response.status_code == 429:
+        return Response(
+            {"code": "RATE_LIMIT", "detail": f"{service} is rate limited."}, status=429
+        )
+    return Response(
+        {"code": "UNAVAILABLE", "detail": f"{service} unavailable."}, status=502
+    )
 
 
 def addresses(query: str) -> list[dict]:
@@ -102,8 +117,8 @@ def search(request):
                 for r in rows
             ]
         )
-    except (httpx.HTTPError, KeyError, ValueError, TypeError, AttributeError):
-        return Response({"detail": "Location lookup unavailable."}, status=502)
+    except (httpx.HTTPError, KeyError, ValueError, TypeError, AttributeError) as exc:
+        return provider_error(exc, "Location lookup")
 
 
 @api_view(["POST"])
@@ -112,6 +127,7 @@ def analyze(request):
     serializer.is_valid(raise_exception=True)
     d = serializer.validated_data
     warnings = []
+    limited = False
     try:
         if d["stops"]:
             destinations = [*d["stops"], d["destination"]]
@@ -124,13 +140,22 @@ def analyze(request):
                     plan = itinerary(
                         legs, order, d["departureTime"], d["samplingIntervalMiles"]
                     )
+                except DistanceLimit:
+                    limited = True
+                    continue
                 except httpx.HTTPStatusError as exc:
                     if exc.response.status_code not in (400, 404):
                         raise
                     continue
                 routes.append({"id": f"route_{len(routes) + 1}", **plan})
             if not routes:
-                return Response({"detail": "No feasible order."}, status=422)
+                if limited:
+                    raise DistanceLimit
+                return Response(
+                    {"code": "NO_ROUTE", "detail": "No feasible order."}, status=422
+                )
+            if limited:
+                warnings.append("DISTANCE_LIMIT")
             if len(routes) < len(orders):
                 warnings.append("INCOMPLETE_ORDERS")
         else:
@@ -142,14 +167,32 @@ def analyze(request):
                 )
                 for i, leg in enumerate(legs, 1)
             ]
+    except DistanceLimit:
+        return Response(
+            {
+                "code": "DISTANCE_LIMIT",
+                "detail": "Cannot split this long route. Add an intermediate stop.",
+            },
+            status=422,
+        )
     except httpx.HTTPStatusError as exc:
         if exc.response.status_code in (400, 404):
             return Response(
-                {"detail": "No truck route for these locations."}, status=422
+                {"code": "NO_ROUTE", "detail": "No truck route for these locations."},
+                status=422,
             )
-        return Response({"detail": "Routing provider unavailable."}, status=502)
-    except (httpx.HTTPError, KeyError, ValueError, IndexError, TypeError):
-        return Response({"detail": "Could not retrieve valid routes."}, status=502)
+        return provider_error(exc, "Routing provider")
+    except (
+        httpx.HTTPError,
+        KeyError,
+        ValueError,
+        IndexError,
+        TypeError,
+        AttributeError,
+    ) as exc:
+        return provider_error(exc, "Routing provider")
+    if any(r.get("segmented") for r in routes):
+        warnings.append("SEGMENTED_ROUTE")
     points = [p for r in routes for p in r["checkpoints"]]
     start = d["departureTime"].timestamp() if d["includeForecast"] else None
     enrich(points, d["loadWeightLbs"], start)
