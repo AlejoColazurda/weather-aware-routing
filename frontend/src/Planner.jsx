@@ -1,3 +1,4 @@
+import { OriginButton } from "./Location";
 import React, { useEffect, useState } from "react";
 import { ArrowDownUp, Search, LoaderCircle } from "lucide-react";
 
@@ -80,7 +81,8 @@ export function localTime(date) {
     .toISOString()
     .slice(0, 16);
 }
-export function Planner({ initial, t, mass, dist, submit, focus }) {
+export function Planner({ current, initial, t, mass, dist, submit, focus }) {
+  const [locating, setLocating] = useState(false);
   const [a, A] = useState(initial.a),
     [b, B] = useState(initial.b);
   const [time, T] = useState(initial.time),
@@ -166,13 +168,20 @@ export function Planner({ initial, t, mass, dist, submit, focus }) {
   }
   return (
     <form onSubmit={run}>
-      <fieldset disabled={busy}>
+      <fieldset disabled={busy || locating}>
         <Place
           label={t("Origen", "Origin")}
           value={a}
           change={A}
           t={t}
           focus={focus === "a"}
+        />
+        <OriginButton
+          t={t}
+          current={current}
+          change={A}
+          busy={locating}
+          setBusy={setLocating}
         />
         <button
           className="btn soft float-right -mt-2"
@@ -218,7 +227,13 @@ export function Planner({ initial, t, mass, dist, submit, focus }) {
           />
         </label>
         <p className="font-semibold text-sm">
-          {t("Intervalo de muestreo", "Sampling interval")}
+          {t("Puntos de control", "Checkpoints")}
+        </p>
+        <p className="text-xs muted leading-5 mt-1">
+          {t(
+            "Elegí cada cuánto consultar el clima. Calculamos automáticamente los puntos y la hora de llegada, incluidos el origen y el destino.",
+            "Choose how often to check the weather. We calculate checkpoints and arrival times automatically, including both endpoints.",
+          )}
         </p>
         <div className="grid grid-cols-3 gap-2 mt-2">
           {[10, 25, 50].map((x) => (

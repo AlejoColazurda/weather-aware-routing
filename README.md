@@ -29,6 +29,10 @@ npm run dev -- --host 127.0.0.1
 
 Open http://127.0.0.1:5173. Select either endpoint or the load field. Chicago and Dallas are editable starting locations. Choose search results for new locations, enter the cargo weight and a departure in the browser's local time zone. Only submitted trips generate routes. The menu contains preferences and CSV export. Auto theme follows solar elevation at the selected origin, checked every minute. Fuel units are a preference only. Go opens the trip summary, without turn-by-turn navigation.
 
+Location access is optional and requires localhost or HTTPS and browser permission. The map locator starts and stops a browser watch. The planner can capture a single position as the origin. A trip keeps that origin until edited, and the app sends it to the routing API only when submitting the plan. Live positions are held in memory. Map tiles reflect the visible area.
+
+Choose the checkpoint spacing before calculating the trip. Open Checkpoints below Edit trip to inspect each arrival forecast. Changing the interval requires a new analysis.
+
 Run `npm run build` to compile and `npm run preview` to test the bundle. Both Vite commands proxy /api to port 8073. A deployed frontend needs an equivalent same-origin reverse proxy. Use a production tile provider before scaling beyond local evaluation. Map tiles © OpenStreetMap contributors.
 
 The client requests `includeForecast: true` to include 49 hourly wind readings per checkpoint, beginning at departure. Missing hours are null. The wind overlay interpolates local checkpoint values for display. It is not a radar feed. The time slider operates locally and leaves the ETA-based recommendation unchanged. Rain and snow are shown at each checkpoint's ETA.

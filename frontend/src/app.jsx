@@ -1,3 +1,5 @@
+import Checkpoints from "./Checkpoints";
+import { useLiveLocation } from "./Location";
 import React, {
   useState as state,
   useEffect,
@@ -53,6 +55,8 @@ const initial = {
   routes: [],
 };
 function App() {
+  const gps = useLiveLocation();
+  const target = useRef(null);
   let [prefs, setPrefs] = state(() => ({
     theme: "auto",
     lang: "es",
@@ -73,9 +77,19 @@ function App() {
     [timeline, expand] = state(false);
   let [trip, update] = state(initial),
     [focus, field] = state(""),
-    [point, inspect] = state(0),
+    [point, inspect] = state(null),
     [now, tick] = state(Date.now());
   const dialog = useRef();
+  useEffect(() => {
+    // Vaul's non-modal sheet shares the screen with the interactive map.
+    if (!mobile) return;
+    const root = document.getElementById("root");
+    const id = requestAnimationFrame(() => {
+      if (root.hasAttribute("data-aria-hidden"))
+        root.removeAttribute("aria-hidden");
+    });
+    return () => cancelAnimationFrame(id);
+  }, [mobile]);
   const theme =
     prefs.theme === "auto"
       ? SunCalc.getPosition(new Date(now), trip.a.lat, trip.a.lng).altitude <
@@ -103,6 +117,8 @@ function App() {
     if (panel) {
       dialog.current.showModal();
       dialog.current.scrollTop = 0;
+      if (focus === "step" && panel === "edit")
+        dialog.current.querySelector("form [aria-pressed=true]")?.focus();
       if (panel === "edit")
         dialog.current
           .querySelectorAll("input")
@@ -116,6 +132,7 @@ function App() {
   };
   const pick = (i) => {
     set(i);
+    inspect(null);
     setLevel(snap[0]);
   };
   function submit(result) {
@@ -130,7 +147,6 @@ function App() {
     open("");
   }
   const r = trip.routes[index],
-    p = r?.checkpoints[point],
     start = new Date(trip.time).getTime();
   const title = t("Ruta ", "Route "),
     suffix = t("No viajar", "No travel"),
@@ -264,7 +280,7 @@ function App() {
             className="truncate min-h-11 hover:underline"
             title={trip[k].label}
           >
-            {trip[k].label.split(",")[0]}
+            {trip[k].label.split(/[·,]/)[0]}
           </button>
         </React.Fragment>
       ))}
@@ -307,6 +323,26 @@ function App() {
       </button>
       {r && (
         <>
+          <div ref={target}>
+            <Checkpoints
+              key={r.id}
+              route={r}
+              selected={point}
+              step={trip.step}
+              units={length}
+              {...{
+                inspect,
+                edit,
+                t,
+                dist,
+                speed,
+                date,
+                labels,
+                palette,
+                keys,
+              }}
+            />
+          </div>
           <div className="flex justify-between items-center mt-6 mb-3">
             <h2 className="font-bold text-lg">
               {t("Comparar rutas", "Compare routes")}
@@ -384,7 +420,17 @@ function App() {
     : "";
   const check = (i) => {
     inspect(i);
-    open("point");
+    open("");
+    setLevel(snap[1]);
+    requestAnimationFrame(() => {
+      const box = target.current?.closest("aside,.overflow-y-auto");
+      if (box) {
+        box.scrollTop +=
+          target.current.getBoundingClientRect().top -
+          box.getBoundingClientRect().top -
+          10;
+      }
+    });
   };
   return (
     <>
@@ -400,6 +446,8 @@ function App() {
           t,
           edit,
           check,
+          gps,
+          point,
           select: pick,
         }}
       />
@@ -481,9 +529,7 @@ function App() {
                   </>
                 )}
               </button>
-              {icon(MapPinned, t("Puntos de control", "Checkpoints"), () =>
-                check(0),
-              )}
+              {icon(Pencil, t("Editar viaje", "Edit trip"), () => edit())}
             </div>
           </div>
         </>
@@ -580,7 +626,7 @@ function App() {
                   layer: layers,
                   edit: plan,
                   menu: logo,
-                  point: t("Punto de control", "Checkpoint"),
+
                   info: name(index),
                 }[panel]
               }
@@ -609,7 +655,11 @@ function App() {
             </nav>
           )}
           {panel === "edit" && (
-            <Planner initial={trip} {...{ focus, t, mass, dist, submit }} />
+            <Planner
+              current={gps.location}
+              initial={trip}
+              {...{ focus, t, mass, dist, submit }}
+            />
           )}
           {panel === "settings" ? (
             <>
@@ -699,38 +749,6 @@ function App() {
               </p>
             </>
           ) : null}
-          {panel === "point" && p && (
-            <>
-              <select
-                className="w-full max-w-full!"
-                value={point}
-                aria-label={t("Punto", "Point")}
-                onChange={(e) => inspect(+e.target.value)}
-              >
-                {r.checkpoints.map((pt, j) => (
-                  <option key={j} value={j}>
-                    {j + 1} · {dist(pt.mile)}
-                  </option>
-                ))}
-              </select>
-              <p className="my-4">
-                {date(p.eta)} · {labels[keys.indexOf(p.risk)] || labels[5]}
-              </p>
-              {p.weather && (
-                <div className="space-y-2">
-                  <p>
-                    {layers} · {speed(p.weather.windMph)}
-                  </p>
-                  <p>
-                    {t("Lluvia", "Rain")} · {p.weather.rainInPerHour} in/h
-                  </p>
-                  <p>
-                    {t("Nieve", "Snow")} · {p.weather.snowInPerHour} in/h
-                  </p>
-                </div>
-              )}
-            </>
-          )}
           {panel === "info" && r && (
             <>
               {badge(r)}

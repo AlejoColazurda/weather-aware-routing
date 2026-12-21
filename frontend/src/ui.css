@@ -266,3 +266,31 @@ body[data-theme="day"] {
     gap: 0 !important;
   }
 }
+.checkpoint {
+  border-block: 1px solid var(--edge);
+  margin-top: 14px;
+}
+.checkpoint [aria-pressed="true"] {
+  background: var(--tint);
+}
+.live-position,
+.active-position {
+  pointer-events: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 3px solid white;
+  background: #1764ee;
+  box-shadow:
+    0 0 0 9px #1764ee33,
+    0 2px 5px #0005;
+}
+.active-position {
+  width: 26px;
+  height: 26px;
+  background: transparent;
+  border: 3px solid #122d58;
+  box-shadow:
+    0 0 0 2px white,
+    inset 0 0 0 2px white;
+}

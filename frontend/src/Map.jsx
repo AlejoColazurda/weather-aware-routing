@@ -1,3 +1,4 @@
+import { LocationControl } from "./Location";
 import React, { useEffect, useRef, useState } from "react";
 import * as maplibregl from "maplibre-gl";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
@@ -71,7 +72,8 @@ function paint(canvas, map, points, hour) {
 }
 const fc = (features) => ({ type: "FeatureCollection", features });
 export default function MapView(props) {
-  const { trip, index, theme, h, on, opacity, t } = props;
+  const { trip, index, theme, h, on, opacity, t, gps, point } = props;
+  const live = useRef(null);
   const host = useRef(),
     instance = useRef(),
     wind = useRef(),
@@ -261,7 +263,7 @@ export default function MapView(props) {
     const markers = [trip.a, trip.b].map((place, i) => {
       const el = document.createElement("button");
       el.className = "pin";
-      el.textContent = place.label.split(",")[0];
+      el.textContent = place.label.split(/[·,]/)[0];
       el.onclick = () => latest.current.edit(i ? "b" : "a");
       return new maplibregl.Marker({
         element: el,
@@ -294,6 +296,54 @@ export default function MapView(props) {
       ),
     );
   }, [trip, index, ready]);
+  useEffect(() => {
+    if (!ready || !gps.location) {
+      live.current?.remove();
+      live.current = null;
+      return;
+    }
+    const map = instance.current;
+    const coord = [gps.location.lng, gps.location.lat];
+    if (!live.current) {
+      const el = document.createElement("div");
+      el.className = "live-position";
+      el.setAttribute("aria-label", t("Ubicación actual", "Current position"));
+      live.current = new maplibregl.Marker({ element: el })
+        .setLngLat(coord)
+        .addTo(map);
+      map.easeTo({
+        center: coord,
+        zoom: Math.max(map.getZoom(), 12),
+        duration: 450,
+        padding: {
+          bottom: latest.current.mobile ? 160 : 0,
+          left: latest.current.mobile ? 0 : 330,
+          top: 0,
+          right: 0,
+        },
+        retainPadding: false,
+      });
+    } else live.current.setLngLat(coord);
+  }, [ready, gps.location]);
+  useEffect(() => {
+    if (!ready || point == null) return;
+    const map = instance.current,
+      pt = trip.routes[index]?.checkpoints[point];
+    if (!pt) return;
+    const el = document.createElement("div");
+    el.className = "active-position";
+    const coord = [pt.lng, pt.lat];
+    const marker = new maplibregl.Marker({ element: el })
+      .setLngLat(coord)
+      .addTo(map);
+    const { clientWidth: w, clientHeight: y } = host.current;
+    map.easeTo({
+      center: coord,
+      offset: latest.current.mobile ? [0, -y * 0.25] : [w * 0.14, 0],
+      duration: 350,
+    });
+    return () => marker.remove();
+  }, [ready, point, index, trip]);
   useEffect(() => {
     if (!ready) return;
     let id;
@@ -352,6 +402,7 @@ export default function MapView(props) {
         </button>
       )}
       <div className="tools float rounded-xl absolute flex flex-col right-3 top-20">
+        <LocationControl gps={gps} t={t} />
         {[
           [Plus, "+", () => instance.current?.zoomIn()],
           [Minus, "−", () => instance.current?.zoomOut()],
