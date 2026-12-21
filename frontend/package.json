@@ -1,0 +1,27 @@
+{
+  "name": "frontend",
+  "version": "1.0.0",
+  "description": "",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "keywords": [],
+  "type": "module",
+  "dependencies": {
+    "@fontsource-variable/public-sans": "^5.3.1",
+    "lucide-react": "^1.94.0",
+    "maplibre-gl": "^6.23.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "suncalc": "^1.9.0",
+    "vaul": "^1.1.2"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "prettier": "^3.10.3",
+    "tailwindcss": "^4.3.5",
+    "vite": "^8.4.5"
+  }
+}

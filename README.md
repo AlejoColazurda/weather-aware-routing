@@ -1,6 +1,6 @@
 # Weather-aware routing
 
-Django REST backend for comparing truck routes by forecast exposure at estimated arrival times. The React map and the 48-hour heatmap are planned separately.
+Wayline compares truck routes using weather at estimated arrival times. The React and Tailwind interface displays MapLibre routes, checkpoints and hourly wind along the trip corridor.
 
 ## Local development
 
@@ -12,10 +12,26 @@ uv pip install -r requirements.txt
 uv run --no-project python backend/manage.py check
 uv run --no-project python -m pytest -q
 uv run --no-project ruff check backend
-uv run --no-project python backend/manage.py runserver
+uv run --no-project python backend/manage.py runserver 127.0.0.1:8073
 ```
 
 Local defaults require no API keys or database migrations. Export settings from .env.example in the process environment to override them. The app generates a temporary Django secret if none is provided. Set a stable private secret and explicit allowed hosts before hosting.
+
+### Web app
+
+With Django running, open another terminal with Node 22.12+ or Node 24.
+
+```sh
+cd frontend
+npm ci
+npm run dev -- --host 127.0.0.1
+```
+
+Open http://127.0.0.1:5173. Select either endpoint or the load field. Chicago and Dallas are editable starting locations. Choose search results for new locations, enter the cargo weight and a departure in the browser's local time zone. Only submitted trips generate routes. The menu contains preferences and CSV export. Auto theme follows solar elevation at the selected origin, checked every minute. Fuel units are a preference only. Go opens the trip summary, without turn-by-turn navigation.
+
+Run `npm run build` to compile and `npm run preview` to test the bundle. Both Vite commands proxy /api to port 8073. A deployed frontend needs an equivalent same-origin reverse proxy. Use a production tile provider before scaling beyond local evaluation. Map tiles © OpenStreetMap contributors.
+
+The client requests `includeForecast: true` to include 49 hourly wind readings per checkpoint, beginning at departure. Missing hours are null. The wind overlay interpolates local checkpoint values for display. It is not a radar feed. The time slider operates locally and leaves the ETA-based recommendation unchanged. Rain and snow are shown at each checkpoint's ETA.
 
 ## Example requests
 

@@ -1,0 +1,268 @@
+@import "tailwindcss";
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  font:
+    15px "Public Sans Variable",
+    Arial,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+  --ink: #14243b;
+  --muted: #52647a;
+  --panel: white;
+  --edge: #d9e1e9;
+  --action: #145ad9;
+  --tint: #edf5ff;
+  --map: #152636;
+  --road: #405365;
+  --town: #acbece;
+  --route: #54d8ff;
+  --alt: #acb6ce;
+  --water: #0d455e;
+  --low: #188366;
+  --mod: #e8b326;
+  --high: #e47120;
+  --sev: #dc374c;
+  --stop: #882ba9;
+  background: var(--panel);
+  color: var(--ink);
+}
+body[data-theme="night"] {
+  --ink: #eff6ff;
+  --panel: #152235;
+  --muted: #b1c1d4;
+  --edge: #34465a;
+  --action: #77daff;
+  --tint: #1e364e;
+  --map: #0c1622;
+  --road: #2c4056;
+  --low: #44c49e;
+  --sev: #ff6571;
+  --stop: #d18aff;
+}
+body[data-theme="day"] {
+  --map: #e3ebe8;
+  --water: #aedbec;
+  --road: #bccbc8;
+  --town: #425a61;
+  --route: #194dd2;
+  --alt: #626e82;
+  --tint: #eaf5f2;
+  --action: #006756;
+}
+
+body {
+  overflow: hidden;
+  --box: #f1f5f9;
+}
+body[data-theme="night"] {
+  --box: #24364b;
+}
+button,
+select {
+  cursor: pointer;
+}
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+button:focus-visible,
+select:focus-visible,
+input:focus-visible {
+  outline: 3px solid #ff9222;
+  outline-offset: 2px;
+}
+button {
+  touch-action: manipulation;
+}
+button:hover {
+  filter: brightness(0.94);
+}
+.bgmap {
+  background: var(--map);
+}
+.paper {
+  background: var(--panel);
+}
+.darkink {
+  color: var(--ink);
+}
+.muted {
+  color: var(--muted);
+}
+.accent {
+  color: var(--action);
+}
+.soft {
+  background: var(--box);
+}
+.float {
+  box-shadow:
+    0 4px 18px #0002,
+    0 1px 3px #0001;
+  background: var(--panel);
+}
+.btn {
+  height: 44px;
+  min-width: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: 12px;
+  font-weight: 650;
+  font-size: 14px;
+}
+.primary {
+  background: var(--action);
+  color: var(--panel);
+}
+.icon {
+  height: 19px;
+  width: 19px;
+  flex-shrink: 0;
+}
+.grad {
+  background: linear-gradient(
+    90deg,
+    #197afa,
+    #00bdf1,
+    #00d2b1,
+    #72db68,
+    #ffda39,
+    #ff7d22,
+    #f53040
+  );
+}
+input {
+  accent-color: var(--action);
+  cursor: pointer;
+}
+dialog {
+  margin: auto;
+  color: var(--ink);
+  background: var(--panel);
+  width: min(398px, 94vw);
+  max-height: 92dvh;
+  border-radius: 22px;
+  padding: 22px;
+}
+dialog::backdrop {
+  background: #081b34a1;
+  backdrop-filter: blur(3px);
+}
+select {
+  background: var(--box);
+  padding: 10px;
+  border-radius: 10px;
+  max-width: 54%;
+}
+aside {
+  scrollbar-width: thin;
+}
+
+.float,
+dialog {
+  background: color-mix(in srgb, var(--panel) 86%, transparent);
+  border: 1px solid color-mix(in srgb, var(--panel) 68%, transparent);
+  box-shadow:
+    0 7px 25px #0b233326,
+    inset 0 1px 1px #ffffff4a;
+}
+dialog::backdrop {
+  background: #071c3144;
+  backdrop-filter: none;
+}
+dialog.menu {
+  inset: 0 auto 0 0;
+  margin: 0;
+  height: 100dvh;
+  max-height: none;
+  width: min(330px, 88vw);
+  border-radius: 0 24px 24px 0;
+}
+form label {
+  font-weight: 650;
+  font-size: 14px;
+  display: block;
+}
+form input {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  background: var(--box);
+  margin: 6px 0 13px;
+  padding: 11px;
+  border-radius: 12px;
+  font-size: 16px;
+  font-weight: 450;
+  border: 1px solid var(--edge);
+}
+input[type="search"]::-webkit-search-cancel-button {
+  appearance: auto;
+}
+fieldset {
+  min-width: 0;
+}
+.pin {
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 700 14px "Public Sans Variable";
+  padding: 7px 12px;
+  border-radius: 20px;
+  color: var(--panel);
+  background: var(--ink);
+  border: 2px solid var(--panel);
+  box-shadow: 0 3px 9px #10223842;
+}
+.dock {
+  bottom: 28px;
+  left: 65%;
+  transform: translateX(-50%);
+  width: min(52vw, 550px);
+}
+.maplibregl-ctrl-bottom-right {
+  bottom: 0;
+}
+.maplibregl-ctrl-attrib {
+  color: #14243b;
+}
+body[data-theme="night"] {
+  color-scheme: dark;
+}
+body[data-theme="day"] {
+  --action: #145ad9;
+  --tint: #eaf3ff;
+}
+@media (max-width: 760px) {
+  .dock {
+    bottom: 138px;
+    left: 50%;
+    width: 94%;
+  }
+  .maplibregl-ctrl-bottom-right {
+    bottom: auto;
+    top: 62px;
+    left: 0;
+    right: auto;
+  }
+  .tools {
+    top: 68px;
+  }
+  dialog {
+    padding: 18px;
+  }
+  .pin {
+    max-width: 117px;
+  }
+}
+@media (max-width: 355px) {
+  header > div span {
+    font-size: 0 !important;
+    gap: 0 !important;
+  }
+}

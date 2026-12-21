@@ -1,0 +1,257 @@
+import React, { useEffect, useState } from "react";
+import { ArrowDownUp, Search, LoaderCircle } from "lucide-react";
+
+function Place({ label, value, change, t, focus }) {
+  const [items, show] = useState([]),
+    [status, set] = useState("");
+  useEffect(() => {
+    show([]);
+    set("");
+    const q = value.label.trim();
+    if (value.lat != null || q.length < 2) return;
+    const ac = new AbortController();
+    const timer = setTimeout(async () => {
+      set(t("Buscando…", "Searching…"));
+      try {
+        const r = await fetch(
+          "/api/v1/locations/search?q=" + encodeURIComponent(q),
+          { signal: ac.signal },
+        );
+        if (!r.ok) throw Error();
+        const rows = await r.json();
+        if (!ac.signal.aborted) {
+          show(rows);
+          set(rows.length ? "" : t("Sin resultados", "No matches"));
+        }
+      } catch {
+        if (!ac.signal.aborted)
+          set(
+            t(
+              "No se pudo buscar. Intentá de nuevo.",
+              "Search failed. Try again.",
+            ),
+          );
+      }
+    }, 400);
+    return () => {
+      clearTimeout(timer);
+      ac.abort();
+    };
+  }, [value]);
+  return (
+    <div className="mb-3">
+      <label>
+        {label}
+        <input
+          autoFocus={focus}
+          type="search"
+          autoComplete="off"
+          onFocus={(e) => e.target.select()}
+          placeholder={t("Ciudad o dirección", "City or street address")}
+          required
+          value={value.label}
+          onChange={(e) => change({ label: e.target.value })}
+        />
+      </label>
+      {status && (
+        <p role="status" className="text-xs muted p-2">
+          {status}
+        </p>
+      )}
+      {items.length > 0 && (
+        <div className="soft max-h-40 overflow-y-auto rounded-xl">
+          {items.map((l, i) => (
+            <button
+              type="button"
+              key={i}
+              className="block text-sm text-left p-3 hover:underline"
+              onClick={() => change(l)}
+            >
+              {l.label}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+export function localTime(date) {
+  return new Date(date.getTime() - date.getTimezoneOffset() * 60000)
+    .toISOString()
+    .slice(0, 16);
+}
+export function Planner({ initial, t, mass, dist, submit, focus }) {
+  const [a, A] = useState(initial.a),
+    [b, B] = useState(initial.b);
+  const [time, T] = useState(initial.time),
+    [weight, W] = useState(
+      initial.routes.length
+        ? String(+(initial.lb * (mass === "lb" ? 1 : 0.45359237)).toFixed(3))
+        : "",
+    ),
+    [step, S] = useState(initial.step);
+  const [busy, load] = useState(false),
+    [error, fail] = useState("");
+  const valid = a.lat != null && b.lat != null;
+  const abort = React.useRef();
+  useEffect(() => () => abort.current?.abort(), []);
+  async function run(e) {
+    e.preventDefault();
+    if (!valid)
+      return fail(
+        t(
+          "Elegí ambas ubicaciones de la lista.",
+          "Pick both places from the list.",
+        ),
+      );
+    if (a.lat === b.lat && a.lng === b.lng)
+      return fail(
+        t("Elegí dos lugares distintos.", "Choose two different places."),
+      );
+    const dt = new Date(time);
+    if (localTime(dt) !== time || dt.getTime() < Date.now() - 60000)
+      return fail(
+        t(
+          "Elegí una hora de salida válida y futura.",
+          "Choose a valid future departure.",
+        ),
+      );
+    const lb =
+      weight ===
+      String(+(initial.lb * (mass === "lb" ? 1 : 0.45359237)).toFixed(3))
+        ? initial.lb
+        : +weight / (mass === "kg" ? 0.45359237 : 1);
+    load(true);
+    fail("");
+    abort.current = new AbortController();
+    try {
+      const r = await fetch("/api/v1/trips/analyze", {
+        method: "POST",
+        signal: abort.current.signal,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          origin: a,
+          destination: b,
+          departureTime: dt.toISOString(),
+          loadWeightLbs: lb,
+          samplingIntervalMiles: step,
+          includeForecast: true,
+        }),
+      });
+      if (!r.ok) {
+        fail(
+          r.status === 422
+            ? t("No encontramos una ruta para camión.", "No truck route found.")
+            : t(
+                "El proveedor no pudo calcular este viaje. Reintentá.",
+                "Route provider unavailable. Try again.",
+              ),
+        );
+        return;
+      }
+      const result = await r.json();
+      if (!result.routes?.length) throw Error();
+      submit({ a, b, lb, time, step, ...result });
+    } catch (e) {
+      if (e.name !== "AbortError")
+        fail(
+          t(
+            "No se pudo conectar. Volvé a intentar.",
+            "Connection failed. Try again.",
+          ),
+        );
+    } finally {
+      load(false);
+    }
+  }
+  return (
+    <form onSubmit={run}>
+      <fieldset disabled={busy}>
+        <Place
+          label={t("Origen", "Origin")}
+          value={a}
+          change={A}
+          t={t}
+          focus={focus === "a"}
+        />
+        <button
+          className="btn soft float-right -mt-2"
+          type="button"
+          aria-label={t("Intercambiar", "Swap")}
+          onClick={() => {
+            A(b);
+            B(a);
+          }}
+        >
+          <ArrowDownUp size={16} />
+        </button>
+        <Place
+          label={t("Destino", "Destination")}
+          value={b}
+          change={B}
+          t={t}
+          focus={focus === "b"}
+        />
+        <label>
+          {t("Peso de la carga", "Load weight")} ({mass})
+          <input
+            autoFocus={focus === "weight"}
+            type="number"
+            step="any"
+            inputMode="decimal"
+            required
+            min="0"
+            value={weight}
+            onChange={(e) => W(e.target.value)}
+          />
+        </label>
+        <label>
+          {t("Salida", "Departure")} ·{" "}
+          {Intl.DateTimeFormat().resolvedOptions().timeZone}
+          <input
+            type="datetime-local"
+            required
+            min={localTime(new Date())}
+            max={localTime(new Date(Date.now() + 5 * 86400000))}
+            value={time}
+            onChange={(e) => T(e.target.value)}
+          />
+        </label>
+        <p className="font-semibold text-sm">
+          {t("Intervalo de muestreo", "Sampling interval")}
+        </p>
+        <div className="grid grid-cols-3 gap-2 mt-2">
+          {[10, 25, 50].map((x) => (
+            <button
+              type="button"
+              key={x}
+              aria-pressed={step === x}
+              onClick={() => S(x)}
+              className={"btn " + (step === x ? "primary" : "soft")}
+            >
+              {dist(x)}
+            </button>
+          ))}
+        </div>
+        {error && (
+          <p className="text-sm my-2 font-semibold" role="alert">
+            {error}
+          </p>
+        )}
+        <button type="submit" className="btn primary w-full mt-5">
+          {busy ? (
+            <>
+              <LoaderCircle size={18} className="animate-spin" />
+              {t("Calculando rutas y clima…", "Analyzing routes and weather…")}
+            </>
+          ) : (
+            <>
+              <Search size={18} />
+              {t("Analizar rutas", "Analyze routes")}
+            </>
+          )}
+        </button>
+      </fieldset>
+    </form>
+  );
+}
