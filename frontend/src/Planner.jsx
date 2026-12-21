@@ -82,6 +82,8 @@ export function localTime(date) {
     .slice(0, 16);
 }
 export function Planner({ current, initial, t, mass, dist, submit, focus }) {
+  const [stops, stopList] = useState(initial.stops || []),
+    [optimize, order] = useState(initial.optimizeOrder || false);
   const [locating, setLocating] = useState(false);
   const [a, A] = useState(initial.a),
     [b, B] = useState(initial.b);
@@ -94,7 +96,8 @@ export function Planner({ current, initial, t, mass, dist, submit, focus }) {
     [step, S] = useState(initial.step);
   const [busy, load] = useState(false),
     [error, fail] = useState("");
-  const valid = a.lat != null && b.lat != null;
+  const valid =
+    a.lat != null && b.lat != null && stops.every((x) => x.lat != null);
   const abort = React.useRef();
   useEffect(() => () => abort.current?.abort(), []);
   async function run(e) {
@@ -102,13 +105,19 @@ export function Planner({ current, initial, t, mass, dist, submit, focus }) {
     if (!valid)
       return fail(
         t(
-          "Elegí ambas ubicaciones de la lista.",
-          "Pick both places from the list.",
+          "Elegí todas las ubicaciones de la lista.",
+          "Pick all places from the list.",
         ),
       );
-    if (a.lat === b.lat && a.lng === b.lng)
+    if (
+      new Set([a, ...stops, b].map((x) => [x.lat, x.lng].join())).size !==
+      stops.length + 2
+    )
       return fail(
-        t("Elegí dos lugares distintos.", "Choose two different places."),
+        t(
+          "Hay lugares repetidos. Elegí lugares distintos.",
+          "Choose distinct places.",
+        ),
       );
     const dt = new Date(time);
     if (localTime(dt) !== time || dt.getTime() < Date.now() - 60000)
@@ -133,6 +142,8 @@ export function Planner({ current, initial, t, mass, dist, submit, focus }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           origin: a,
+          stops,
+          optimizeOrder: !!stops.length && optimize,
           destination: b,
           departureTime: dt.toISOString(),
           loadWeightLbs: lb,
@@ -153,7 +164,16 @@ export function Planner({ current, initial, t, mass, dist, submit, focus }) {
       }
       const result = await r.json();
       if (!result.routes?.length) throw Error();
-      submit({ a, b, lb, time, step, ...result });
+      submit({
+        a,
+        b,
+        stops,
+        optimizeOrder: !!stops.length && optimize,
+        lb,
+        time,
+        step,
+        ...result,
+      });
     } catch (e) {
       if (e.name !== "AbortError")
         fail(
@@ -188,19 +208,83 @@ export function Planner({ current, initial, t, mass, dist, submit, focus }) {
           type="button"
           aria-label={t("Intercambiar", "Swap")}
           onClick={() => {
+            stopList([...stops].reverse());
             A(b);
             B(a);
           }}
         >
           <ArrowDownUp size={16} />
         </button>
+        {stops.map((place, i) => (
+          <div key={i} className="clear-both">
+            <button
+              className="float-right text-xs accent p-1"
+              type="button"
+              onClick={() => stopList(stops.filter((_, j) => i !== j))}
+            >
+              {t("Quitar", "Remove")}
+            </button>
+            <Place
+              label={
+                (optimize
+                  ? t("Destino ", "Destination ")
+                  : t("Parada ", "Stop ")) +
+                (i + 1)
+              }
+              value={place}
+              change={(v) => stopList(stops.map((x, j) => (i === j ? v : x)))}
+              t={t}
+            />
+          </div>
+        ))}
         <Place
-          label={t("Destino", "Destination")}
+          label={
+            stops.length && optimize
+              ? t("Destino ", "Destination ") + (stops.length + 1)
+              : t("Destino", "Destination")
+          }
           value={b}
           change={B}
           t={t}
           focus={focus === "b"}
         />
+        {stops.length < 2 && (
+          <button
+            className="btn soft w-full mb-3"
+            type="button"
+            onClick={() => stopList([...stops, { label: "" }])}
+          >
+            {t("+ Agregar parada", "+ Add stop")}
+          </button>
+        )}
+        {stops.length > 0 && (
+          <div className="rounded-xl soft p-3 mb-4">
+            <label className="flex! gap-2 items-center">
+              <input
+                type="checkbox"
+                className="w-5! min-h-5! m-0! p-0!"
+                checked={optimize}
+                onChange={(e) => order(e.target.checked)}
+              />
+              {t("Comparar órdenes de visita", "Compare visit orders")}
+            </label>
+            <p className="text-xs muted mt-1">
+              {optimize
+                ? t(
+                    "El origen queda fijo. El último destino puede cambiar según el riesgo y el tiempo.",
+                    "Origin stays fixed. Risk and time may change the final destination.",
+                  )
+                : t(
+                    "Visitá las paradas en el orden ingresado.",
+                    "Visit stops in the order entered.",
+                  )}{" "}
+              {t(
+                "Sin tiempo de espera en las paradas.",
+                "No waiting time at stops.",
+              )}
+            </p>
+          </div>
+        )}
         <label>
           {t("Peso de la carga", "Load weight")} ({mass})
           <input

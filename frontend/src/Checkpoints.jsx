@@ -21,6 +21,7 @@ export default function Checkpoints({
   date,
   units,
   step,
+  hour,
   edit,
 }) {
   const [expanded, show] = useState(false);
@@ -125,7 +126,9 @@ export default function Checkpoints({
           )}
           <div aria-live="polite" className="py-3 text-sm">
             <div className="flex flex-wrap gap-1 items-center justify-between">
-              <span>{date(p.eta)}</span>
+              <span>
+                {t("Llegada", "Arrival")} · {date(p.eta)}
+              </span>
               <span className="flex items-center gap-1 font-bold">
                 <span
                   className="size-2.5 rounded-full"
@@ -134,6 +137,14 @@ export default function Checkpoints({
                 {labels[risk(p)]}
               </span>
             </div>
+            {hour != null && (
+              <p className="mt-2 text-xs muted">
+                {t("Viento en el mapa", "Map wind")} +{hour}h ·{" "}
+                {p.hourlyWindMph?.[hour] == null
+                  ? labels[5]
+                  : speed(p.hourlyWindMph[hour])}
+              </p>
+            )}
             {p.weather && (
               <div className="grid grid-cols-3 gap-1 mt-3 text-xs">
                 {[

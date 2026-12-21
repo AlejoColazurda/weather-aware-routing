@@ -121,8 +121,17 @@ function App() {
         dialog.current.querySelector("form [aria-pressed=true]")?.focus();
       if (panel === "edit")
         dialog.current
-          .querySelectorAll("input")
-          [{ a: 0, b: 1, weight: 2, time: 3 }[focus]]?.focus();
+          .querySelectorAll(
+            'input[type="search"],input[type="number"],input[type="datetime-local"]',
+          )
+          [
+            {
+              a: 0,
+              b: 1 + (trip.stops?.length || 0),
+              weight: 2 + (trip.stops?.length || 0),
+              time: 3 + (trip.stops?.length || 0),
+            }[focus] ?? Number(focus.slice(4)) + 1
+          ]?.focus();
     } else dialog.current.close();
   }, [panel]);
   const save = (key, v) => setPrefs({ ...prefs, [key]: v });
@@ -179,6 +188,8 @@ function App() {
     let rows = [
       [
         "route",
+        "visit_order",
+        "tolls",
         "departure_utc",
         "arrival_utc",
         "load_lb",
@@ -190,6 +201,8 @@ function App() {
       ],
       ...trip.routes.map((x, i) => [
         name(i),
+        '"Order: ' + sequence(x).replaceAll('"', '""') + '"',
+        toll(x),
         new Date(start).toISOString(),
         x.arrivalTime,
         trip.lb,
@@ -270,17 +283,35 @@ function App() {
       Wayline
     </span>
   );
+  const destinations = [...(trip.stops || []), trip.b];
+  const visits = (x) =>
+    x?.visits?.map((v) => destinations[v.place]) || [trip.b];
+  const short = (p) => p.label.split(/[·,]/)[0];
+  const sequence = (x) => visits(x).map(short).join(" → ");
+  const last = visits(r).at(-1);
+  const toll = (x) =>
+    x.hasToll === true
+      ? t("Con peaje", "Toll road")
+      : x.hasToll === false
+        ? t("Sin peajes reportados", "No reported tolls")
+        : t("Peajes sin confirmar", "Tolls unknown");
   const places = (
     <div className="flex items-center gap-2 text-[19px] font-bold tracking-tight min-w-0">
       {["a", "b"].map((k) => (
         <React.Fragment key={k}>
           {k === "b" && <ArrowRight size={17} className="shrink-0" />}
           <button
-            onClick={() => edit(k)}
+            onClick={() =>
+              edit(
+                k === "a" || last === trip.b
+                  ? k
+                  : "stop" + destinations.indexOf(last),
+              )
+            }
             className="truncate min-h-11 hover:underline"
-            title={trip[k].label}
+            title={(k === "a" ? trip.a : last).label}
           >
-            {trip[k].label.split(/[·,]/)[0]}
+            {short(k === "a" ? trip.a : last)}
           </button>
         </React.Fragment>
       ))}
@@ -323,12 +354,32 @@ function App() {
       </button>
       {r && (
         <>
+          {r.visits && (
+            <ol className="mt-3 grid gap-2 text-xs">
+              {r.visits.map((v, j) => (
+                <li
+                  key={v.place}
+                  className="flex justify-between items-center gap-1"
+                >
+                  <b>
+                    {j + 1}. {short(destinations[v.place])}
+                  </b>
+                  <span className="text-right">
+                    {date(v.eta)}
+                    <br />
+                    {toll(v)}
+                  </span>
+                </li>
+              ))}
+            </ol>
+          )}
           <div ref={target}>
             <Checkpoints
               key={r.id}
               route={r}
               selected={point}
               step={trip.step}
+              hour={on ? h : null}
               units={length}
               {...{
                 inspect,
@@ -345,10 +396,37 @@ function App() {
           </div>
           <div className="flex justify-between items-center mt-6 mb-3">
             <h2 className="font-bold text-lg">
-              {t("Comparar rutas", "Compare routes")}
+              {trip.optimizeOrder
+                ? t("Orden de visita", "Visit order")
+                : r.visits
+                  ? t("Itinerario", "Itinerary")
+                  : t("Comparar rutas", "Compare routes")}
             </h2>
-            <span className="muted text-sm">{trip.routes.length}/3</span>
+            <span className="muted text-sm">
+              {trip.routes.length}
+              {trip.optimizeOrder
+                ? "/" + (destinations.length === 3 ? 6 : 2)
+                : r.visits
+                  ? ""
+                  : "/3"}
+            </span>
           </div>
+          {trip.optimizeOrder && (
+            <p className="text-xs muted mb-3">
+              {t(
+                "Se prioriza evitar tramos peligrosos y luego reducir el tiempo. El origen queda fijo.",
+                "Avoiding hazardous segments takes priority over travel time. The origin stays fixed.",
+              )}
+            </p>
+          )}
+          {trip.warnings?.includes("INCOMPLETE_ORDERS") && (
+            <p>
+              {t(
+                "Algunos órdenes no tienen ruta disponible.",
+                "Some orders have no available route.",
+              )}
+            </p>
+          )}
           {!trip.recommendedRouteId && (
             <div className="mb-3 font-semibold text-sm">
               {t(
@@ -379,6 +457,10 @@ function App() {
                 <b className="text-xl">{time(x)}</b>
                 <span className="text-sm muted">{dist(x.distanceMiles)}</span>
               </div>
+              {x.visits && (
+                <p className="mt-2 text-sm font-semibold">{sequence(x)}</p>
+              )}
+              <p className="text-xs muted mt-2">{toll(x)}</p>
               {bar(parts(x))}
               <p className="text-sm">
                 {t("Llegada", "Arrival")} · {date(x.arrivalTime)}
@@ -479,6 +561,31 @@ function App() {
             <SlidersHorizontal size={14} />
           </button>
           <div className="dock absolute flex flex-col items-center gap-2">
+            {on && (
+              <button
+                onClick={() => open("layer")}
+                className="float rounded-xl px-3 py-2 w-full max-w-80 text-xs text-left"
+              >
+                <div className="flex justify-between items-center gap-1">
+                  <b>
+                    {t("Viento", "Wind")} +{h}h
+                  </b>
+                  <span>
+                    {coverage || t("Azul = viento leve", "Blue = light wind")} ·{" "}
+                    {length === "mi" ? "mph" : "km/h"}
+                  </span>
+                </div>
+                <div className="grad h-1.5 rounded-full mt-1" />
+                <div className="flex justify-between mt-0.5 text-[11px]">
+                  {[0, 18.33, 36.67, 55].map((x) => (
+                    <span key={x}>
+                      {Math.round(x * (length === "mi" ? 1 : 1.609344))}
+                      {x === 55 ? "+" : ""}
+                    </span>
+                  ))}
+                </div>
+              </button>
+            )}
             {timeline && (
               <div className="float rounded-2xl w-full px-4 py-2">
                 <div className="flex justify-between text-xs font-medium">
@@ -721,6 +828,40 @@ function App() {
                   onChange={() => toggle(!on)}
                 />
               </label>
+              <div className="grid gap-3 text-sm leading-5">
+                <p>
+                  <b>{t("Línea azul o celeste", "Blue or cyan line")}</b> ·{" "}
+                  {t(
+                    "Ruta seleccionada. Las grises son alternativas.",
+                    "Selected route. Gray lines are alternatives.",
+                  )}
+                </p>
+                <p>
+                  <b>{t("Zonas de color", "Shaded areas")}</b> ·{" "}
+                  {t(
+                    "Viento previsto a la hora del mapa. Azul indica viento leve y rojo indica viento fuerte. Fuera de la zona coloreada no se estima el viento.",
+                    "Forecast wind at map time. Blue means light wind and red means strong wind. Unshaded areas have no estimate.",
+                  )}
+                </p>
+                <p>
+                  <b>{t("Puntos", "Dots")}</b> ·{" "}
+                  {t(
+                    "Riesgo al llegar según viento, lluvia, nieve y carga. Tocá un punto para ver los valores.",
+                    "Risk at arrival based on wind, rain, snow and load. Tap a dot for details.",
+                  )}
+                </p>
+                <div className="flex flex-wrap gap-2 text-xs">
+                  {labels.map((l, j) => (
+                    <span key={l} className="flex items-center gap-1">
+                      <i
+                        className="size-2 rounded-full"
+                        style={{ background: "var(--" + palette[j] + ")" }}
+                      />
+                      {l}
+                    </span>
+                  ))}
+                </div>
+              </div>
               <div className="grad h-3 rounded-full mt-3" />
               <div className="flex justify-between text-xs my-2">
                 <span>{speed(0)}</span>
@@ -753,7 +894,7 @@ function App() {
             <>
               {badge(r)}
               <p className="mt-3">
-                {trip.a.label} → {trip.b.label}
+                {trip.a.label} → {sequence(r)} · {toll(r)}
               </p>
               <p className="my-2">
                 {dist(r.distanceMiles)} · {time(r)}

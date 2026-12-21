@@ -28,7 +28,9 @@ def conditions(hourly: dict, stamp: float) -> dict | None:
     return {"windMph": mph, "rainInPerHour": rain, "snowInPerHour": snow}
 
 
-def enrich(points: list[dict], load: float, forecast_start: float | None = None) -> None:
+def enrich(
+    points: list[dict], load: float, forecast_start: float | None = None
+) -> None:
     groups = {}
     for p in points:
         p.update(weather=None, risk=None)

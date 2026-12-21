@@ -98,13 +98,13 @@ export default function MapView(props) {
           left: Math.min(62, w * 0.19),
           right: Math.min(62, w * 0.19),
           top: Math.min(135, y * 0.26),
-          bottom: Math.min(290, y * 0.48),
+          bottom: Math.min(358, y * 0.52),
         }
       : {
           left: Math.min(450, w * 0.4),
           right: Math.min(112, w * 0.12),
           top: Math.min(130, y * 0.24),
-          bottom: Math.min(210, y * 0.35),
+          bottom: Math.min(266, y * 0.38),
         };
     map.fitBounds(bounds, { padding: pad, maxZoom: 13, duration: 0 });
   };
@@ -260,11 +260,20 @@ export default function MapView(props) {
   useEffect(() => {
     if (!ready) return;
     fit();
-    const markers = [trip.a, trip.b].map((place, i) => {
+    const dest = [...(trip.stops || []), trip.b];
+    const order = trip.routes[index]?.visits?.map((v) => dest[v.place]) || [
+      trip.b,
+    ];
+    const markers = [trip.a, ...order].map((place, i) => {
       const el = document.createElement("button");
       el.className = "pin";
-      el.textContent = place.label.split(/[·,]/)[0];
-      el.onclick = () => latest.current.edit(i ? "b" : "a");
+      el.textContent =
+        (i && trip.stops?.length ? i + ". " : "") +
+        place.label.split(/[·,]/)[0];
+      el.onclick = () =>
+        latest.current.edit(
+          !i ? "a" : place === trip.b ? "b" : "stop" + dest.indexOf(place),
+        );
       return new maplibregl.Marker({
         element: el,
         anchor: i ? "top" : "bottom",
@@ -273,7 +282,7 @@ export default function MapView(props) {
         .addTo(instance.current);
     });
     return () => markers.forEach((m) => m.remove());
-  }, [trip, ready]);
+  }, [trip, index, ready]);
   useEffect(() => {
     if (!ready) return;
     const map = instance.current;

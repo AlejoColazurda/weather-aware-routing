@@ -33,6 +33,12 @@ Location access is optional and requires localhost or HTTPS and browser permissi
 
 Choose the checkpoint spacing before calculating the trip. Open Checkpoints below Edit trip to inspect each arrival forecast. Changing the interval requires a new analysis.
 
+### Optional stops
+
+Add up to two intermediate stops before the destination. The default keeps their order. Enable Compare visit orders to keep the origin fixed and evaluate every ordering of the remaining two or three destinations. The final stop can change. For each order the app evaluates one truck itinerary, using the same weather ranking as the direct trip. It assumes constant load and no dwell time. Checkpoint spacing restarts at each stop. Toll indicators refer to provider-reported road segments, without toll prices or booth locations.
+
+In the analysis request, pass `stops` as an array of coordinate objects and `optimizeOrder` as a boolean. The response's `visits` entries contain an arrival time, an inbound toll flag and a zero-based index into the stops followed by the destination. An incomplete set of feasible orders triggers INCOMPLETE_ORDERS.
+
 Run `npm run build` to compile and `npm run preview` to test the bundle. Both Vite commands proxy /api to port 8073. A deployed frontend needs an equivalent same-origin reverse proxy. Use a production tile provider before scaling beyond local evaluation. Map tiles © OpenStreetMap contributors.
 
 The client requests `includeForecast: true` to include 49 hourly wind readings per checkpoint, beginning at departure. Missing hours are null. The wind overlay interpolates local checkpoint values for display. It is not a radar feed. The time slider operates locally and leaves the ETA-based recommendation unchanged. Rain and snow are shown at each checkpoint's ETA.

@@ -69,8 +69,38 @@ def sample(leg: dict, departure: datetime, interval: int) -> dict:
         points.append(checkpoint(points[-1]["mile"] + interval))
     points.append(checkpoint(distance))
     return {
+        "hasToll": leg["summary"].get("has_toll"),
         "distanceMiles": distance,
         "durationSeconds": seconds,
         "geometry": {"type": "LineString", "coordinates": coords},
         "checkpoints": points,
+    }
+
+
+def itinerary(legs, order, departure, interval):
+    """Each stop is a checkpoint. Restart the spacing on the next leg."""
+    coords, points, visits = [], [], []
+    miles = seconds = 0.0
+    for leg, place in zip(legs, order, strict=True):
+        part = sample(leg, departure + timedelta(seconds=seconds), interval)
+        geometry = part["geometry"]["coordinates"]
+        coords.extend(
+            geometry[1:] if coords and coords[-1] == geometry[0] else geometry
+        )
+        for point in part["checkpoints"][1 if points else 0 :]:
+            point["mile"] += miles
+            points.append(point)
+        miles += part["distanceMiles"]
+        seconds += part["durationSeconds"]
+        visits.append(
+            {"place": place, "eta": points[-1]["eta"], "hasToll": part["hasToll"]}
+        )
+    flags = [v["hasToll"] for v in visits]
+    return {
+        "geometry": {"type": "LineString", "coordinates": coords},
+        "distanceMiles": miles,
+        "durationSeconds": seconds,
+        "checkpoints": points,
+        "visits": visits,
+        "hasToll": True if any(flags) else None if None in flags else False,
     }

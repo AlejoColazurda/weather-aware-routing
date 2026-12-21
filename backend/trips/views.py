@@ -1,4 +1,5 @@
 from datetime import UTC
+from itertools import permutations
 from math import isfinite
 
 import httpx
@@ -7,9 +8,9 @@ from rest_framework import serializers
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
 
-from .providers import GEOCODE, alternatives, fetch
+from .providers import GEOCODE, alternatives, fetch, via
 from .risk import recommend, summarize
-from .sampling import sample
+from .sampling import itinerary, sample
 from .weather import enrich
 
 
@@ -24,6 +25,8 @@ class Location(serializers.Serializer):
 
 
 class Trip(serializers.Serializer):
+    stops = Location(many=True, max_length=2, required=False, default=list)
+    optimizeOrder = serializers.BooleanField(default=False)
     includeForecast = serializers.BooleanField(default=False)
     origin = Location()
     destination = Location()
@@ -46,7 +49,8 @@ class Trip(serializers.Serializer):
         raise serializers.ValidationError("Include an ISO 8601 time and UTC offset.")
 
     def validate(self, attrs):
-        if attrs["origin"] == attrs["destination"]:
+        places = [attrs["origin"], *attrs["stops"], attrs["destination"]]
+        if len({(p["lat"], p["lng"]) for p in places}) != len(places):
             raise serializers.ValidationError("Choose distinct locations.")
         return attrs
 
@@ -107,15 +111,37 @@ def analyze(request):
     serializer = Trip(data=request.data)
     serializer.is_valid(raise_exception=True)
     d = serializer.validated_data
+    warnings = []
     try:
-        legs = alternatives(d["origin"], d["destination"])
-        routes = [
-            dict(
-                id=f"route_{i}",
-                **sample(leg, d["departureTime"], d["samplingIntervalMiles"]),
-            )
-            for i, leg in enumerate(legs, 1)
-        ]
+        if d["stops"]:
+            destinations = [*d["stops"], d["destination"]]
+            fixed = tuple(range(len(destinations)))
+            orders = list(permutations(fixed)) if d["optimizeOrder"] else [fixed]
+            routes = []
+            for order in orders:
+                try:
+                    legs = via([d["origin"], *(destinations[i] for i in order)])
+                    plan = itinerary(
+                        legs, order, d["departureTime"], d["samplingIntervalMiles"]
+                    )
+                except httpx.HTTPStatusError as exc:
+                    if exc.response.status_code not in (400, 404):
+                        raise
+                    continue
+                routes.append({"id": f"route_{len(routes) + 1}", **plan})
+            if not routes:
+                return Response({"detail": "No feasible order."}, status=422)
+            if len(routes) < len(orders):
+                warnings.append("INCOMPLETE_ORDERS")
+        else:
+            legs = alternatives(d["origin"], d["destination"])
+            routes = [
+                dict(
+                    id=f"route_{i}",
+                    **sample(leg, d["departureTime"], d["samplingIntervalMiles"]),
+                )
+                for i, leg in enumerate(legs, 1)
+            ]
     except httpx.HTTPStatusError as exc:
         if exc.response.status_code in (400, 404):
             return Response(
@@ -127,8 +153,7 @@ def analyze(request):
     points = [p for r in routes for p in r["checkpoints"]]
     start = d["departureTime"].timestamp() if d["includeForecast"] else None
     enrich(points, d["loadWeightLbs"], start)
-    warnings = []
-    if len(routes) < 3:
+    if not d["stops"] and len(routes) < 3:
         warnings.append("FEWER_THAN_THREE_ROUTES")
     if any(p["risk"] is None for p in points):
         warnings.append("INCOMPLETE_WEATHER")
