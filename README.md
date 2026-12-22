@@ -1,7 +1,7 @@
 # Weather-aware routing
 
 Wayline compares truck routes using weather at estimated arrival times. The React and Tailwind interface displays MapLibre routes, checkpoints and hourly wind along the trip corridor.
-Visit the App! [uv](https://wayline-trucking.vercel.app)
+Visit the App! [wayline](https://wayline-trucking.vercel.app)
 ## Local development
 
 Use Python 3.12 and [uv](https://docs.astral.sh/uv/). Run from the repository root.
