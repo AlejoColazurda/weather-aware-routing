@@ -12,6 +12,7 @@ from .long_routes import DistanceLimit
 from .providers import GEOCODE, alternatives, fetch, via
 from .risk import departure_window, recommend, summarize
 from .sampling import itinerary, sample
+from .selection import select_routes
 from .weather import enrich
 
 
@@ -134,12 +135,16 @@ def analyze(request):
             fixed = tuple(range(len(destinations)))
             orders = list(permutations(fixed)) if d["optimizeOrder"] else [fixed]
             routes = []
+            completed = 0
             for order in orders:
                 try:
-                    legs = via([d["origin"], *(destinations[i] for i in order)])
-                    plan = itinerary(
-                        legs, order, d["departureTime"], d["samplingIntervalMiles"]
-                    )
+                    paths = via([d["origin"], *(destinations[i] for i in order)])
+                    plans = [
+                        itinerary(
+                            legs, order, d["departureTime"], d["samplingIntervalMiles"]
+                        )
+                        for legs in paths
+                    ]
                 except DistanceLimit:
                     limited = True
                     continue
@@ -147,7 +152,8 @@ def analyze(request):
                     if exc.response.status_code not in (400, 404):
                         raise
                     continue
-                routes.append({"id": f"route_{len(routes) + 1}", **plan})
+                completed += 1
+                routes.extend(plans)
             if not routes:
                 if limited:
                     raise DistanceLimit
@@ -156,16 +162,13 @@ def analyze(request):
                 )
             if limited:
                 warnings.append("DISTANCE_LIMIT")
-            if len(routes) < len(orders):
+            if completed < len(orders):
                 warnings.append("INCOMPLETE_ORDERS")
         else:
             legs = alternatives(d["origin"], d["destination"])
             routes = [
-                dict(
-                    id=f"route_{i}",
-                    **sample(leg, d["departureTime"], d["samplingIntervalMiles"]),
-                )
-                for i, leg in enumerate(legs, 1)
+                sample(leg, d["departureTime"], d["samplingIntervalMiles"])
+                for leg in legs
             ]
     except DistanceLimit:
         return Response(
@@ -191,19 +194,22 @@ def analyze(request):
         AttributeError,
     ) as exc:
         return provider_error(exc, "Routing provider")
-    if any(r.get("segmented") for r in routes):
-        warnings.append("SEGMENTED_ROUTE")
     points = [p for r in routes for p in r["checkpoints"]]
     start = d["departureTime"].timestamp() if d["includeForecast"] else None
     enrich(points, d["loadWeightLbs"], start)
-    if not d["stops"] and len(routes) < 3:
-        warnings.append("FEWER_THAN_THREE_ROUTES")
-    if any(p["risk"] is None for p in points):
-        warnings.append("INCOMPLETE_WEATHER")
     for r in routes:
+        r.update(summarize(r["checkpoints"]))
+    routes = select_routes(routes)
+    if any(r.get("segmented") for r in routes):
+        warnings.append("SEGMENTED_ROUTE")
+    if len(routes) < 3:
+        warnings.append("FEWER_THAN_THREE_ROUTES")
+    if any(r["unknownMiles"] > 0 for r in routes):
+        warnings.append("INCOMPLETE_WEATHER")
+    for i, r in enumerate(routes, 1):
+        r["id"] = f"route_{i}"
         if d["includeForecast"]:
             r["departureWindow"] = departure_window(r)
-        r.update(summarize(r["checkpoints"]))
         r["arrivalTime"] = r["checkpoints"][-1]["eta"]
     best = recommend(routes)
     if best is None:

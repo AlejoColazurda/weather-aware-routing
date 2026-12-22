@@ -1,7 +1,6 @@
 import json
 import os
 from hashlib import sha256
-from itertools import pairwise
 
 import httpx
 import polyline
@@ -51,29 +50,12 @@ def _truck(locations, alternates=0):
         raise
 
 
-def _long_leg(origin, destination):
-    try:
-        locations = road_points(origin, destination, fetch)
-        legs = []
-        start = origin
-        for end in locations[1:]:
-            leg = _truck([start, end])["trip"]["legs"][0]
-            legs.append(leg)
-            # Reuse the exact road coordinate snapped by the truck router.
-            lat, lng = polyline.decode(leg["shape"], precision=6)[-1]
-            start = {"lat": lat, "lng": lng}
-        return join_legs(legs)
-    except httpx.HTTPStatusError as exc:
-        if exc.response.status_code in (400, 404):
-            raise DistanceLimit from exc
-        raise
+# Bound the number of full geometries before weather sampling on multi-leg trips.
+MAX_CANDIDATES = 9
 
 
-def alternatives(origin: dict, destination: dict) -> list[dict]:
-    try:
-        data = _truck([origin, destination], 2)
-    except DistanceLimit:
-        return [_long_leg(origin, destination)]
+def _options(origin, destination):
+    data = _truck([origin, destination], 2)
     unique = {}
     for item in [data, *data.get("alternates", [])]:
         leg = item["trip"]["legs"][0]
@@ -81,14 +63,72 @@ def alternatives(origin: dict, destination: dict) -> list[dict]:
     return list(unique.values())[:3]
 
 
-def via(locations: list[dict]) -> list[dict]:
+def _combine(locations, request):
+    """Extend only paths whose snapped ends match the next truck leg exactly."""
+    paths = [((), None, 0)]
+    for end in locations[1:]:
+        choices = {}
+        extended = []
+        failure = None
+        for prefix, anchor, duration in paths:
+            if anchor not in choices:
+                start = (
+                    locations[0]
+                    if anchor is None
+                    else {"lat": anchor[0], "lng": anchor[1]}
+                )
+                choices[anchor] = []
+                try:
+                    legs = request(start, end)
+                except (DistanceLimit, httpx.HTTPStatusError) as exc:
+                    if isinstance(
+                        exc, httpx.HTTPStatusError
+                    ) and exc.response.status_code not in (400, 404):
+                        raise
+                    failure = exc
+                    continue
+                for leg in legs:
+                    coords = polyline.decode(leg["shape"], precision=6)
+                    if len(coords) >= 2 and (anchor is None or coords[0] == anchor):
+                        choices[anchor].append((leg, coords[-1]))
+            for leg, finish in choices[anchor]:
+                extended.append(
+                    (prefix + (leg,), finish, duration + leg["summary"]["time"])
+                )
+        if not extended:
+            if failure:
+                raise failure
+            raise DistanceLimit
+        paths = sorted(extended, key=lambda x: x[2])[:MAX_CANDIDATES]
+    return [legs for legs, _, _ in paths]
+
+
+def alternatives(origin: dict, destination: dict) -> list[dict]:
     try:
-        data = _truck(locations)
+        return _options(origin, destination)
     except DistanceLimit:
-        if len(locations) > 2:
-            return [via([a, b])[0] for a, b in pairwise(locations)]
-        return [_long_leg(*locations)]
-    legs = data["trip"]["legs"]
-    if len(legs) != len(locations) - 1:
-        raise ValueError("Missing route leg")
-    return legs
+        try:
+            locations = road_points(origin, destination, fetch)
+            return [join_legs(path) for path in _combine(locations, _options)]
+        except httpx.HTTPStatusError as exc:
+            if exc.response.status_code in (400, 404):
+                raise DistanceLimit from exc
+            raise
+
+
+def via(locations: list[dict]) -> list[tuple]:
+    try:
+        return _combine(locations, alternatives)
+    except DistanceLimit:
+        # A real stop may be on opposite carriageways. Ask the router for a
+        # continuous multi-stop itinerary instead of bridging a gap ourselves.
+        legs = _truck(locations)["trip"]["legs"]
+        if len(legs) != len(locations) - 1:
+            raise ValueError("Missing route leg")
+        last = None
+        for leg in legs:
+            shape = polyline.decode(leg["shape"], precision=6)
+            if len(shape) < 2 or (last is not None and last != shape[0]):
+                raise DistanceLimit
+            last = shape[-1]
+        return [tuple(legs)]

@@ -94,6 +94,14 @@ function App({ initialPrefs }) {
     [point, inspect] = state(null),
     [now, tick] = state(Date.now());
   const dialog = useRef();
+  const comparison = useRef(null);
+  const scrollToRoutes = useRef(false);
+  useEffect(() => {
+    if (detailsOpen && scrollToRoutes.current && comparison.current) {
+      comparison.current.scrollIntoView({ block: "start" });
+      scrollToRoutes.current = false;
+    }
+  }, [detailsOpen, panel]);
   useEffect(() => {
     // Vaul's non-modal sheet shares the screen with the interactive map.
     if (!mobile) return;
@@ -423,23 +431,28 @@ function App({ initialPrefs }) {
               }}
             />
           </div>
-          <div className="flex justify-between items-center mt-6 mb-3">
+          <div
+            ref={comparison}
+            className="flex justify-between items-center mt-6 mb-3 scroll-mt-2"
+          >
             <h2 className="font-bold text-lg">
-              {trip.optimizeOrder
-                ? t("Orden de visita", "Visit order")
-                : r.visits
-                  ? t("Itinerario", "Itinerary")
-                  : t("Comparar rutas", "Compare routes")}
+              {t("Comparar rutas", "Compare routes")}
             </h2>
-            <span className="muted text-sm">
-              {trip.routes.length}
-              {trip.optimizeOrder
-                ? "/" + (destinations.length === 3 ? 6 : 2)
-                : r.visits
-                  ? ""
-                  : "/3"}
-            </span>
+            <span className="muted text-sm">{trip.routes.length}/3</span>
           </div>
+          {trip.warnings?.includes("FEWER_THAN_THREE_ROUTES") && (
+            <p className="text-sm muted mb-3">
+              {trip.routes.length === 1
+                ? t(
+                    "Encontramos una sola ruta distinta para camión en este recorrido.",
+                    "We found only one distinct truck route for this trip.",
+                  )
+                : t(
+                    "Encontramos dos rutas distintas para camión en este recorrido.",
+                    "We found two distinct truck routes for this trip.",
+                  )}
+            </p>
+          )}
           {trip.optimizeOrder && (
             <p className="text-xs muted mb-3">
               {t(
@@ -670,9 +683,24 @@ function App({ initialPrefs }) {
             }
           >
             {!detailsOpen && (
-              <span className="float rounded-full px-3 py-1 text-xs font-semibold">
-                {name(index)} · {time(r)} · {dist(r.distanceMiles)}
-              </span>
+              <button
+                className="float rounded-full flex items-center justify-center flex-wrap gap-x-2 px-3 py-2 text-xs font-semibold"
+                onClick={() => {
+                  scrollToRoutes.current = true;
+                  check(null);
+                }}
+              >
+                <span>
+                  {name(index)} · {time(r)} · {dist(r.distanceMiles)}
+                </span>
+                <span className="accent inline-flex items-center gap-1">
+                  {trip.routes.length}{" "}
+                  {trip.routes.length === 1
+                    ? t("ruta", "route")
+                    : t("rutas", "routes")}
+                  <ChevronUp size={14} />
+                </span>
+              </button>
             )}
             {on && (
               <button
